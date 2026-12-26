@@ -64,3 +64,7 @@ Added crypto.rs and auth, chat and media guards. SDK encrypted SQLite stores, au
 ## 2026-12-26 • M6 desktop
 
 Replaced Hello World with Iced application state and views. Updated client-core navigation and benchmark, workspace version and manifests, architecture, security, contribution and setup guides. Tab, Escape, themes, DMs, Space navigation, invitation acceptance, continuous sync, account settings and message actions wired. Standard gate passed with 16 tests including reset, stale events and page bounds. Runtime and live-account validation pending. Windows SDK linkage needs a correction after CI run 51945373922.
+
+## 2026-12-26 • Windows CI correction
+
+Run 51945373922 failed linking the Windows tests with LNK1181 for sqlite3.lib. Enabled Matrix SDK bundled-sqlite on Windows only in the service manifest and lockfile. Cargo tree for x86_64-pc-windows-msvc confirmed libsqlite3-sys bundled and the local standard gate passed. Remote Windows retest required.

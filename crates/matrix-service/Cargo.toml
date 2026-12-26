@@ -25,3 +25,7 @@ keyring = { version = "3.6.3", features = ["apple-native","windows-native","sync
 
 [dev-dependencies]
 wiremock = "0.6"
+
+# Windows does not provide a system sqlite3.lib for the MSVC linker.
+[target.'cfg(windows)'.dependencies]
+matrix-sdk = { workspace = true, features = ["bundled-sqlite"] }
