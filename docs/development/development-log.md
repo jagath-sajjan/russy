@@ -72,3 +72,7 @@ Run 51945373922 failed linking the Windows tests with LNK1181 for sqlite3.lib. E
 ## 2026-12-26 • M7 Spaces and room controls
 
 Added community.rs, desktop directory and room controls and SQLite persistence coverage in fixture.rs. Native Space creation, alias and ID joins, child links, invitations, topics and power-aware kick and ban use SDK calls. Standard gate passed with 18 tests, including Space request encoding and restoration of a cached joined room and device before the next sync. Directory and moderation actions need live testing. No reparenting or power-level editing UI.
+
+## 2026-12-26 • M8 calling investigation
+
+Added docs/architecture/calling.md from Element Call deployment and embedding guidance. Decisions cover transport discovery, SFU and authorization prerequisites, webview isolation, permissions and an interoperability checklist. No calls ship. The standard gate passed. Media validation is blocked on a supported runtime and test infrastructure.
