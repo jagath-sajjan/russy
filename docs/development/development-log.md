@@ -68,3 +68,7 @@ Replaced Hello World with Iced application state and views. Updated client-core 
 ## 2026-12-26 • Windows CI correction
 
 Run 51945373922 failed linking the Windows tests with LNK1181 for sqlite3.lib. Enabled Matrix SDK bundled-sqlite on Windows only in the service manifest and lockfile. Cargo tree for x86_64-pc-windows-msvc confirmed libsqlite3-sys bundled and the local standard gate passed. Remote Windows retest required.
+
+## 2026-12-26 • M7 Spaces and room controls
+
+Added community.rs, desktop directory and room controls and SQLite persistence coverage in fixture.rs. Native Space creation, alias and ID joins, child links, invitations, topics and power-aware kick and ban use SDK calls. Standard gate passed with 18 tests, including Space request encoding and restoration of a cached joined room and device before the next sync. Directory and moderation actions need live testing. No reparenting or power-level editing UI.

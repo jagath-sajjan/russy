@@ -148,6 +148,7 @@ impl App {
             _ => "Syncing…".into(),
         };
         let mut side = column![
+            minor("Join or create", Msg::Show(Panel::Explore)),
             title(name),
             text_input("Find a room", &self.filter)
                 .on_input(Msg::Filter)
@@ -180,6 +181,7 @@ impl App {
             Panel::Chat => self.chat_view(),
             Panel::Account => self.account_view(client),
             Panel::Room => self.room_view(),
+            Panel::Explore => self.explore(),
         };
         let mut center = column![].spacing(10);
         if !self.notice.is_empty() {
@@ -298,6 +300,45 @@ impl App {
         ].spacing(16).padding(12)).into()
     }
 
+    fn explore(&self) -> View<'_> {
+        let mut body = column![
+            row![
+                title("Explore Matrix"),
+                space::horizontal(),
+                minor("Close", Msg::Back)
+            ],
+            text_input("Name, #alias:server or !room:server", &self.field)
+                .on_input(Msg::Field)
+                .padding(10),
+            row![
+                minor("Search directory", Msg::Search),
+                minor("Join address", Msg::Join(self.field.clone()))
+            ]
+            .spacing(8),
+            rule::horizontal(1),
+            text("Create a private, unencrypted room or Space using the name above."),
+            text(if matches!(self.section, Section::Space(_)) {
+                "Will be linked under the selected Space."
+            } else {
+                "No parent Space."
+            }),
+            row![
+                minor("Create room", Msg::Create(false)),
+                minor("Create Space", Msg::Create(true))
+            ]
+            .spacing(8),
+            rule::horizontal(1)
+        ]
+        .spacing(14);
+        for (name, address) in &self.results {
+            body = body.push(row![
+                column![text(name), text(address).size(13)].width(Fill),
+                minor("Join", Msg::Join(address.clone()))
+            ]);
+        }
+        scrollable(body).into()
+    }
+
     fn room_view(&self) -> View<'_> {
         let Some(c) = self.current() else {
             return minor("Back", Msg::Back);
@@ -320,9 +361,51 @@ impl App {
         if c.invited {
             body = body.push(button("Accept invitation").on_press(Msg::Accept))
         }
+        if !c.invited {
+            body = body
+                .push(
+                    text_input("@user:server or new topic", &self.field)
+                        .padding(9)
+                        .on_input(Msg::Field),
+                )
+                .push(
+                    row![
+                        minor("Invite", Msg::Change(Change::Invite, self.field.clone())),
+                        minor("Set topic", Msg::Change(Change::Topic, self.field.clone())),
+                        minor("Members", Msg::Members)
+                    ]
+                    .spacing(8),
+                );
+            if let Some((action, id)) = &self.pending {
+                let label = if matches!(action, Change::Ban) {
+                    "Ban"
+                } else {
+                    "Kick"
+                };
+                body = body.push(text(format!("{label} {id}?"))).push(
+                    button("Confirm")
+                        .style(button::danger)
+                        .on_press(Msg::Change(*action, id.clone())),
+                );
+            }
+            for person in self.members.iter().take(200) {
+                let mut line = row![
+                    text(format!("{}  •  {}", person.id, person.power))
+                        .size(14)
+                        .width(Fill)
+                ]
+                .spacing(6);
+                if person.kick {
+                    line = line.push(minor("Kick", Msg::Confirm(Change::Kick, person.id.clone())))
+                }
+                if person.ban {
+                    line = line.push(minor("Ban", Msg::Confirm(Change::Ban, person.id.clone())))
+                }
+                body = body.push(line);
+            }
+        }
         scrollable(body).into()
     }
-
     fn chat_view(&self) -> View<'_> {
         let Some(c) = self.current() else {
             return container(

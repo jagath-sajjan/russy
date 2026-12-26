@@ -6,6 +6,7 @@ use iced::{
     widget::{Id, operation},
 };
 use matrix_sdk::Client;
+use matrix_service::community::{self, Change, Member};
 use matrix_service::{
     auth::{self, LoginOptions, Method, Outcome},
     chat::{self, Action, ItemId, Line, Timeline},
@@ -49,6 +50,7 @@ fn main() -> iced::Result {
 
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Panel {
+    Explore,
     #[default]
     Chat,
     Account,
@@ -57,6 +59,15 @@ enum Panel {
 
 #[derive(Clone)]
 enum Msg {
+    Field(String),
+    Join(String),
+    Create(bool),
+    Search,
+    Results(u64, Outcome<Vec<(String, String)>>),
+    Members,
+    Loaded(u64, Outcome<Vec<Member>>),
+    Change(Change, String),
+    Confirm(Change, String),
     Server(String),
     User(String),
     Secret(String),
@@ -112,6 +123,10 @@ impl std::fmt::Debug for Msg {
 
 #[derive(Default)]
 struct App {
+    field: String,
+    members: Vec<Member>,
+    results: Vec<(String, String)>,
+    pending: Option<(Change, String)>,
     server: String,
     user: String,
     secret: String,
@@ -172,6 +187,9 @@ impl App {
 
     fn clear_room(&mut self) {
         self.generation += 1;
+        self.field.clear();
+        self.members.clear();
+        self.pending = None;
         self.watch = None;
         self.avatar = None;
         self.timeline = None;
@@ -541,7 +559,80 @@ impl App {
                     );
                 }
             }
+            Msg::Field(v) => self.field = v,
+            Msg::Join(address) => {
+                if let Some(client) = self.client.clone() {
+                    self.notice = "Joining…";
+                    return Task::perform(community::join(client, address), move |r| {
+                        Msg::Done(g, r)
+                    });
+                }
+            }
+            Msg::Create(space) => {
+                if let Some(client) = self.client.clone() {
+                    let parent = if let Section::Space(id) = &self.section {
+                        let Some(p) = self.rooms.iter().find(|c| &c.id == id) else {
+                            self.notice = "Space unavailable.";
+                            return Task::none();
+                        };
+                        Some(p.room.clone())
+                    } else {
+                        None
+                    };
+                    self.notice = "Creating…";
+                    return Task::perform(
+                        community::create(client, std::mem::take(&mut self.field), space, parent),
+                        move |r| Msg::Done(g, r),
+                    );
+                }
+            }
+            Msg::Search => {
+                if let Some(client) = self.client.clone() {
+                    self.notice = "Searching directory…";
+                    self.results.clear();
+                    return Task::perform(
+                        community::discover(client, self.field.clone()),
+                        move |r| Msg::Results(g, r),
+                    );
+                }
+            }
+            Msg::Results(n, r) if n == g => match r {
+                Ok(v) => {
+                    self.notice = if v.is_empty() { "No results." } else { "" };
+                    self.results = v
+                }
+                Err(e) => self.notice = e,
+            },
+            Msg::Members => {
+                if let Some(c) = self.current() {
+                    let room = c.room.clone();
+                    self.notice = "Loading members…";
+                    return Task::perform(community::members(room), move |r| Msg::Loaded(g, r));
+                }
+            }
+            Msg::Loaded(n, r) if n == g => match r {
+                Ok(v) => {
+                    self.notice = "";
+                    self.members = v
+                }
+                Err(e) => self.notice = e,
+            },
+            Msg::Confirm(what, v) => self.pending = Some((what, v)),
+            Msg::Change(what, v) => {
+                self.pending = None;
+                if let Some(c) = self.current() {
+                    let room = c.room.clone();
+                    self.members.clear();
+                    self.field.clear();
+                    self.notice = "Updating…";
+                    return Task::perform(community::change(room, what, v), move |r| {
+                        Msg::Done(g, r)
+                    });
+                }
+            }
             Msg::Show(panel) => {
+                self.pending = None;
+                self.field.clear();
                 self.secret.clear();
                 self.panel = panel;
                 if panel == Panel::Account

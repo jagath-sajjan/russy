@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod chat;
 pub mod client;
+pub mod community;
 mod config;
 pub mod crypto;
 #[cfg(test)]
