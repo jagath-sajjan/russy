@@ -24,3 +24,33 @@ History beyond this window and full-text indexing are outside this alpha.
 
 No Russy service is involved. Room membership, invitations and Space links are
 Matrix state. See [security notes](../../SECURITY.md) before testing.
+
+## Desktop modules
+
+- `main.rs` boots Iced and routes the events defined in `event.rs`.
+  `session.rs`, `conversation.rs`, `directory.rs`, `rooms.rs`, `compose.rs`
+  and `security.rs` handle their respective state transitions. Per-room
+  draft completions carry both the original room and the session generation.
+- `design.rs` defines palette roles, type, dimensions, spacing and widget
+  styles. `icons.rs` draws original line art with tiny-skia. These drawings
+  are licensed with the project under GPL-3.0-only. No external icon pack
+  or font is bundled. `view/` contains the responsive shell, navigation,
+  timeline, editor, media, dialogs, account and onboarding views.
+- `keys.rs` and `view/access.rs` handle shortcuts, keyboard activation and
+  modal isolation. `preferences.rs` reads and writes the local
+  `appearance.json` asynchronously. Names, credentials and chat data stay
+  out of the preference file.
+- `history.rs` anchors a page on arrival, indexes loaded replies and reuses
+  local date labels and read-only selection buffers. The SDK subscription
+  starts with a snapshot and applies ordered diffs in ready batches of up
+  to 16 before projecting a new window.
+- `avatars.rs` maintains a per-session queue with up to four active requests
+  and 192 cached entries. `transfer.rs` limits the page to 20 inline images
+  and two concurrent preview tasks. Leaving the page drops unneeded loads.
+  Media goes through matrix-service and the SDK. Decoding runs on workers.
+- `matrix-service/src/verification.rs` coordinates SDK verification with
+  another device of the same account. The UI sends the comparison decision
+  through a one-shot channel and reports success only on SDK completion.
+
+See the [design audit](../development/desktop-audit.md) and
+[native review](../development/desktop-review.md) for tradeoffs and coverage.

@@ -88,3 +88,12 @@ Updated auth, sync, chat and the SQLite regression test in matrix-service, READM
 ## 2026-12-26 • Incremental updates and encrypted transport
 
 Added three loopback regressions in matrix-service/src/fixture.rs. Live timeline updates deduplicate a repeated message and apply an edit, reaction and reply. The SDK sent a Megolm event with no plaintext message request, and an encrypted attachment upload, event decryption and download reproduced the input bytes. The mock specifically matches the media upload endpoint. Standard gate passed with 21 tests and one opt-in discovery test. These single-device fixtures do not verify cross-device key sharing or recovery.
+
+## 2026-12-26 • Native desktop redesign
+
+Retained Iced, Tokio, tiny-skia and the official Matrix SDK. Added semantic
+themes, a responsive room browser, grouped conversations, multiline drafts,
+media previews, device comparison, member profiles and local preferences.
+The native capture example runs against an ephemeral account. The
+[review](desktop-review.md) records screenshots, sample timings, checks
+and remaining platform and two-client acceptance work.

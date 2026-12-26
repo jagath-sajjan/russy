@@ -87,3 +87,36 @@ while desktop builds were running measured 10.248, 6.722 and 4.722 ms for
 one million page-range calculations. Each checksum was 194040000. This only
 exercises index arithmetic. It does not measure rendering, SDK latency, memory,
 startup time or real-world chat throughput.
+
+## Native desktop captures
+
+Run the capture example in a graphical desktop session with loopback sockets
+available. It opens the Iced application view with a temporary SDK account,
+captures its own window and exits. It skips the credential vault. The test
+server, sample conversations and image are confined to the example.
+
+    cargo run --locked -p desktop --example capture
+
+The default file is `target/capture.png`. Use a unique `SHOT` path for each
+image. The example writes to the named file and overwrites an existing file.
+On a POSIX shell, for example, run the following commands from the project root.
+
+    MEMBERS=1 SHOT=target/members.png cargo run --locked -p desktop --example capture
+    SMALL=1 SCENE=reply SHOT=target/reply.png cargo run --locked -p desktop --example capture
+    LIGHT=1 SCENE=access SHOT=target/access.png cargo run --locked -p desktop --example capture
+    SCENE=keyboard SHOT=target/keyboard.png cargo run --locked -p desktop --example capture
+
+In PowerShell set environment variables with `$env:SCENE = "keyboard"` and
+remove them after the run with `Remove-Item Env:SCENE`. The flags `LIGHT`,
+`SMALL`, `MEMBERS` and `LOGIN` use presence, so unset the flag to turn it off.
+Other scenes include `empty`, `first`, `rooms`, `explore`, `create`, `details`,
+`long`, `stress`, `actions`, `context`, `edit`, `emoji`, `viewer`, `warning`,
+`settings` and `security`. The keyboard scene should report a successful room
+switch and show an unsent reply. Verify that media finished loading before
+using a capture. Actual fonts, scale, local dates and timing vary by machine.
+
+For a live acceptance pass, initiate verification with another device on the
+same test account. Check both the rejection and matching paths. Confirm
+trust from the other client. Check accessible navigation and text selection
+with the native keyboard and assistive tools on each platform. Repeat
+the [visual review](desktop-review.md) after changes to layout and rendering.

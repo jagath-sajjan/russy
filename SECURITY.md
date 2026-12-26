@@ -55,12 +55,29 @@ fails or you forget a session locally, revoke the old device from another client
 SQLite directories remain on disk. Treat application data, OS backups, crash
 reports and exported files as sensitive. Never attach them to an issue.
 
-Room encryption describes the SDK's room state. It does not verify the identity
-of every sender. Unknown encryption state blocks outgoing content. Device trust
-and backup status are separate. This alpha has no interactive emoji or QR
-verification. Use another trusted client to maintain recovery and verify your
-backup before signing out. Enter recovery material only in the local UI.
+## Rooms and device trust
 
-Typing, public read receipts, membership and room metadata can reveal activity.
-Only use the file picker for files you intend to share. Downloads are buffered
-in memory and saved as plaintext. Do not open untrusted attachments.
+Room encryption describes the SDK’s room state. Unknown encryption state
+blocks outgoing content. A decrypted message can still have a sender
+authenticity warning. Inspect the warning for the SDK’s reason. A missing
+message key may become available through backup or another session. Retry
+uses the keys available to this device. Some history may remain unavailable.
+
+In **Devices**, Russy can start a verification with another known device on
+your account. Only confirm if the device is yours and every emoji or number
+matches in order. Reject a mismatch. QR verification and accepting incoming
+requests are unsupported. Device sign-out can require extra authentication
+in another client. Verify your backup independently before signing out. Enter
+recovery material only in the local UI.
+
+## Activity and attachments
+
+Typing, public read receipts, membership and room metadata can reveal
+activity. Privacy settings control typing and automatic inline previews.
+Avatars are fetched separately. Preferences persist in the platform config
+directory. Room drafts and staged files stay in the running application.
+
+Only confirm files you intend to share. Matrix media requests use SDK
+authentication and decryption. Downloads buffer in memory and save decrypted
+bytes to a new path. Russy never launches a download. Treat saved files as
+sensitive and avoid opening untrusted attachments.

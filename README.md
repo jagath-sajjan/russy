@@ -32,34 +32,68 @@ artifact zip first. Only use builds from a trusted checkout or workflow.
 
 ## Chat
 
-1. Enter a Matrix server name for discovery or its final HTTPS base URL.
-   Confirm the resolved host before choosing browser SSO or a password.
-2. Unlock the OS credential store if prompted. Restarting restores one device.
-   Do not run multiple copies against the same profile.
-3. Use **All**, **DM** or a Space in the left rail. Select a channel. Use
-   **Join or create** for a room alias, a server directory search or a new
-   private room or Space. Creating inside a selected Space links the child
-   when permitted. New rooms are unencrypted. Check the header before sending.
-4. Press Enter to send. Select a message for reply, +1 reaction, edit,
-   removal, save or retry as applicable. Use File for uploads up to 20 MiB.
-   Cached messages can appear before sync finishes. Queued messages may be
-   sent automatically after reconnecting or restarting.
-   Typing notifications are automatic. Mark read sends a public receipt.
-5. Use Details to see membership and change the topic. Account Settings
-   includes themes, device trust, backup and recovery, and sign-out.
-   Verify your backup elsewhere before signing out. Closing the window
-   keeps the session. Check active devices if server revocation fails.
+![Russy in dark mode with a community conversation and members](docs/screenshots/conversation.png)
+
+This [native preview and visual review](docs/development/desktop-review.md)
+uses a temporary test server. The installed app opens your Matrix account.
+
+1. Enter the server name from your Matrix ID or a full HTTPS homeserver URL.
+   Check the resolved host before choosing browser sign-in or a password.
+   Unlock the OS credential store when prompted. Restarting restores one
+   device. Avoid running multiple copies against the same profile.
+2. Choose Home, Direct messages or a Space on the rail. Use **+** to browse
+   the directory, join by address or create a private room or Space. Creation
+   inside a Space links the new child when permitted. **New rooms are
+   unencrypted.** Check the room header before sending.
+3. Hover, select or right-click a message for actions. Select a reply preview
+   to return to its original message when loaded. Editing temporarily sets
+   aside the current draft. Return to a room to resume its draft.
+4. Choose a file, drop one into chat or paste an image on supported systems.
+   Confirm **Upload** to send the attachment separately. Select an image to
+   inspect it or use **Save as** to write a decrypted file to a new path.
+5. The header opens members, room settings and the **Mark read** action.
+   Marking read sends a public receipt. Typing indicators and automatic image
+   previews can be turned off in **Privacy and security**.
+6. Open the account menu or settings to inspect your full Matrix ID, devices
+   and backup. Verify your backup before signing out. Closing the window
+   retains your session. Cached history can appear before sync completes.
+   Queued messages can be sent after reconnecting or restarting.
+
+### Keyboard
+
+Use Command on macOS and Ctrl on Windows and Linux.
+
+| Keys | Action |
+| --- | --- |
+| Ctrl / Command + K, then Enter | Find a room in this section and open the first match |
+| Ctrl / Command + F | Search loaded messages by text or sender |
+| Alt + Up / Down | Select the previous or next message |
+| Shift + F10 or Menu | Open actions for the selected message |
+| Ctrl / Command + End | Jump to the latest messages |
+| Enter | Send by default, configurable in Advanced |
+| Shift + Enter | Add a line |
+| Ctrl / Command + Enter | Send with either Enter preference |
+| Escape | Close the current overlay or cancel a reply or edit |
+| Tab / Shift + Tab | Move between controls |
+| Space or Enter | Activate a focused button |
+| Ctrl / Command + comma | Open settings |
 
 ## Limits
 
-Password and Matrix SSO are supported where advertised. OAuth-only servers,
-SAS/QR verification, calls, local full-text search, advanced role editing and
-multi-account switching are unavailable. Only joined or invited Space children
-are listed. The timeline projects the newest 500 messages and draws up to 60
-per page. The member panel shows up to 200 members. Drafts and appearance
-settings are temporary. Switching channels discards the current draft.
-File downloads are buffered in RAM. SDK queue recovery, encryption, account
-flows and transfers require real-client testing before relying on them.
+- The desktop supports password and Matrix SSO where advertised. OAuth-only
+  login, QR and incoming verification requests, calls, advanced role editing
+  and multiple active accounts remain outside this alpha. Russy can initiate
+  a short authentication string (SAS) comparison with another known device
+  on your account. Some servers require another client for remote sign-out.
+- Only joined or invited Space children appear. The conversation projects
+  the latest 500 messages and lays out at most 60. Search includes the loaded
+  window. The member list shows up to 200 matches. There is no presence
+  estimate or pinned-message browser.
+- Desktop preferences persist on this machine. Drafts stay in memory until
+  sign-out or exit. One attachment up to 20 MiB can be pending at a time.
+  Preview support covers PNG, JPEG and WebP. SDK downloads buffer in memory.
+- See [verification and remaining coverage](docs/development/desktop-review.md)
+  before using the client with a real account.
 
 ## Project
 

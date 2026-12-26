@@ -1,0 +1,120 @@
+# Native desktop review
+
+Reviewed on macOS on Apple M1 with Rust 1.100.1. The [audit and plan](desktop-audit.md)
+start from 7ae778b. The images below are captures of running Iced windows.
+The [capture example](../../apps/desktop/examples/capture.rs) uses the desktop
+view and a temporary Matrix SDK client against a local server. Only the
+example includes sample content. It bypasses production session startup and
+never opens the credential vault. [Reproduction steps](setup.md#native-desktop-captures)
+
+## Before and after
+
+The original layout repeated identity and timestamp information for every
+message. The current layout uses local dates, grouping, a read marker,
+contextual actions and inline media. Screenshots use logical window sizes.
+Open an image for the full-resolution capture.
+
+| Original | Current |
+| --- | --- |
+| ![Original conversation with per-message cards](../screenshots/before.png) | ![Conversation with media and members at 1280 × 800](../screenshots/conversation.png) |
+| ![Original homeserver prompt](../screenshots/login-before.png) | ![Russy sign-in and server discovery](../screenshots/login.png) |
+
+| Conversation | Context |
+| --- | --- |
+| ![Light conversation at 1140 × 760](../screenshots/light.png) | ![Actions and selection](../screenshots/actions.png) |
+| ![Missing key and authenticity warning](../screenshots/trust.png) | ![Device trust, cross-signing, backup and recovery](../screenshots/recovery.png) |
+| ![Reply at 520 × 580](../screenshots/reply.png) | ![Keyboard shortcuts and scaling at 520 × 580](../screenshots/accessibility.png) |
+
+The warning scene supplies a decryption failure and a changed identity to
+the view so both states can be inspected. The [keyboard scene](../screenshots/keyboard.png)
+dispatches the same app events as the quick switcher, opens an SDK timeline,
+selects an event, opens and closes its action menu and prepares a reply.
+It exercises the event handlers without simulating physical keystrokes.
+
+The review also covered wrapped paragraphs, edit mode, the emoji picker,
+the image viewer, the 500-event window, room creation and room details.
+Captures exposed missing message glyphs on some rows and a misleading zero
+member count for an absent Matrix summary. The revised views draw a native
+paragraph under the selection layer and label counts from a loaded list.
+Both cases were captured again after correction.
+
+## Verification
+
+All six checks passed on macOS. The standard workspace run passed 36 tests
+across client-core (3), desktop (14) and matrix-service (19). The optional
+network test was skipped in that run and passed separately against matrix.org
+without credentials. The desktop debug binary also built successfully.
+
+    cargo fmt --all
+    cargo check --workspace
+    cargo fmt --all --check
+    cargo check --workspace --locked
+    cargo test --workspace --locked
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+    cargo test --locked -p matrix-service public_discovery -- --ignored --nocapture
+    cargo build --locked -p desktop
+
+The suite exercises SDK sync and send, live relations and deduplication,
+temporary SQLite session restoration, invalid tokens, encrypted sends and
+file downloads. An encrypted PNG test evicts the sender’s local upload,
+requires a single download for preview and full view, and compares both
+decrypted byte sequences. Desktop tests cover avatar reuse, bounded requests,
+grouping, scroll position on arrival, stale results, draft restoration,
+keyboard navigation through dialogs, failed upload routing and contrast.
+
+## Measurements
+
+Each row is one debug sample of 100 synchronous constructions of the Iced
+view tree on the same Mac. The example uses a warmed SDK timeline and runs
+the loop before the asynchronous preview completes. The stress scene repeats
+test events with distinct IDs and timestamps. Only 60 messages are rendered.
+
+| Scene | Logical size | Total for 100 views |
+| --- | --- | ---: |
+| Eight events with member panel | 1280 × 800 | 34.05 ms |
+| Eight events in light mode | 1140 × 760 | 28.90 ms |
+| Compact reply | 520 × 580 | 20.20 ms |
+| 500 projected events | 1140 × 760 | 54.64 ms |
+
+These timings exclude layout, drawing, network latency and input handling.
+They give no estimate of startup time, memory use, frame rate or speedup
+over the previous desktop.
+
+## Remaining coverage and limitations
+
+- No personal session or live two-client exchange was used. Password and SSO,
+  credential prompts, device comparison and revocation, real key recovery,
+  federation, upload progress on a slow connection and reconnect behavior
+  still need the [manual acceptance pass](setup.md#manual-acceptance).
+- Windows and Linux, OS appearance switching, screen readers, clipboard
+  interoperability, drag-and-drop and physical keyboard traversal need
+  platform testing. Scroll anchoring has state tests. Wheel and trackpad
+  feel have not been measured.
+- The SDK can buffer the response before a byte limit is checked. Image
+  decoding is capped at 8192 pixels per side and a 64 MiB decoder budget.
+  The viewer fits originals within 2560 pixels. Saving retains original bytes.
+- Known limits include the 500-message window, 200 displayed member matches,
+  in-memory drafts, one pending file and outbound verification of another
+  device on the same account. Some servers require extra authentication
+  for revocation. Notification controls currently affect local counts.
+
+## Implementation history
+
+See the [branch comparison](https://github.com/jagath-sajjan/russy/compare/7ae778b...feat/desktop-redesign)
+for the complete changes, including this report.
+
+| Commit | Scope |
+| --- | --- |
+| `a584e8e` | refactor(ui): establish centralized design system and system appearance |
+| `2ba306c` | feat(ui): rebuild responsive shell and community navigation |
+| `e6c0405` | feat(ui): group messages and anchor a selectable searchable timeline |
+| `7e908d9` | feat(ui): float contextual message actions and preserve multiline drafts |
+| `ab05caf` | feat(media): render SDK image previews and track attachment transfers |
+| `69ba47c` | feat(ui): explain encryption warnings and support SDK device verification |
+| `5504a97` | feat(ui): add account controls and searchable member profiles |
+| `6d42be7` | feat(ui): redesign onboarding and persist desktop settings |
+| `4f8b180` | feat(a11y): support keyboard focus, modal isolation and chat shortcuts |
+| `d40b0f9` | perf(ui): batch timeline changes and render tools on demand |
+| `04a105b` | refactor(ui): separate event handlers and clarify room workflows |
+| `2f653c3` | fix(media): bound avatar requests and keep uploads with their rooms |
+| `9e655f5` | feat(a11y): expose keyboard message menus and shortcut guidance |
