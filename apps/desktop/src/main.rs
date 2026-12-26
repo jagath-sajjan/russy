@@ -1,3 +1,641 @@
-fn main() {
-    println!("Hello, world!");
+mod view;
+use client_core::Section;
+use iced::{
+    Size, Task, Theme,
+    futures::StreamExt,
+    widget::{Id, operation},
+};
+use matrix_sdk::Client;
+use matrix_service::{
+    auth::{self, LoginOptions, Method, Outcome},
+    chat::{self, Action, ItemId, Line, Timeline},
+    crypto, media,
+    sync::{self, Channel, Connection},
+};
+use std::{sync::Arc, time::Instant};
+
+fn main() -> iced::Result {
+    iced::application(App::boot, App::update, App::view)
+        .title("Russy")
+        .window(iced::window::Settings {
+            size: Size::new(1140., 760.),
+            min_size: Some(Size::new(800., 560.)),
+            ..Default::default()
+        })
+        .centered()
+        .theme(|s: &App| {
+            if s.light {
+                Theme::Light
+            } else {
+                Theme::TokyoNight
+            }
+        })
+        .subscription(|_| {
+            iced::keyboard::listen().filter_map(|event| match event {
+                iced::keyboard::Event::KeyPressed {
+                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
+                    modifiers,
+                    ..
+                } => Some(Msg::Tab(modifiers.shift())),
+                iced::keyboard::Event::KeyPressed {
+                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                    ..
+                } => Some(Msg::Back),
+                _ => None,
+            })
+        })
+        .run()
+}
+
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Panel {
+    #[default]
+    Chat,
+    Account,
+    Room,
+}
+
+#[derive(Clone)]
+enum Msg {
+    Server(String),
+    User(String),
+    Secret(String),
+    Discover,
+    Found(Outcome<LoginOptions>),
+    Reset,
+    Login(bool),
+    Session(Outcome<Option<Client>>),
+    Restore,
+    Forget,
+    Logout,
+    LoggedOut(Outcome<bool>),
+    Cached(u64, Vec<Channel>),
+    Synced(u64, (Connection, Vec<Channel>)),
+    Filter(String),
+    Section(Section),
+    Select(String),
+    Opened(u64, Outcome<Arc<Timeline>>),
+    Lines(u64, Vec<Line>),
+    Typing(u64, String),
+    Avatar(u64, Option<iced::widget::image::Handle>),
+    Accept,
+    TypingSent,
+    Draft(String),
+    Send,
+    Sent(u64, Outcome<()>),
+    More,
+    History(u64, Outcome<bool>),
+    Latest,
+    Pick(ItemId),
+    Reply,
+    Edit,
+    Redact,
+    Act(Action),
+    Retry,
+    Done(u64, Outcome<()>),
+    Attach,
+    Save,
+    Show(Panel),
+    Back,
+    Tab(bool),
+    Theme,
+    Security(u64, String),
+    Recover,
+    Backup,
+}
+
+impl std::fmt::Debug for Msg {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Russy event")
+    }
+}
+
+#[derive(Default)]
+struct App {
+    server: String,
+    user: String,
+    secret: String,
+    methods: Option<LoginOptions>,
+    busy: bool,
+    restore_error: bool,
+    notice: &'static str,
+    client: Option<Client>,
+    connection: Connection,
+    session: u64,
+    rooms: Vec<Channel>,
+    section: Section,
+    filter: String,
+    light: bool,
+    panel: Panel,
+    security: String,
+    avatar: Option<iced::widget::image::Handle>,
+    generation: u64,
+    selected: String,
+    timeline: Option<Arc<Timeline>>,
+    lines: Vec<Line>,
+    watch: Option<iced::task::Handle>,
+    poll: Option<iced::task::Handle>,
+    typing: String,
+    last_notice: Option<Instant>,
+    draft: String,
+    sending: bool,
+    loading: bool,
+    end: bool,
+    back: usize,
+    picked: Option<ItemId>,
+    reply: Option<ItemId>,
+    edit: Option<ItemId>,
+    confirm: bool,
+}
+
+impl App {
+    fn boot() -> (Self, Task<Msg>) {
+        (
+            Self {
+                server: "matrix.org".into(),
+                busy: true,
+                ..Default::default()
+            },
+            Task::perform(auth::restore(), Msg::Session),
+        )
+    }
+
+    fn reset(&mut self) {
+        *self = Self {
+            light: self.light,
+            server: self.server.clone(),
+            session: self.session + 1,
+            generation: self.generation + 1,
+            ..Default::default()
+        };
+    }
+
+    fn clear_room(&mut self) {
+        self.generation += 1;
+        self.watch = None;
+        self.avatar = None;
+        self.timeline = None;
+        self.selected.clear();
+        self.lines.clear();
+        self.draft.clear();
+        self.secret.clear();
+        self.typing.clear();
+        self.picked = None;
+        self.edit = None;
+        self.reply = None;
+        self.back = 0;
+        self.loading = false;
+        self.sending = false;
+        self.end = false;
+        self.panel = Panel::Chat;
+        self.notice = "";
+    }
+
+    fn sync(&mut self, client: Client) -> Task<Msg> {
+        let session = self.session;
+        let (task, handle) = Task::perform(sync::poll(client, self.connection), move |r| {
+            Msg::Synced(session, r)
+        })
+        .abortable();
+        self.poll = Some(handle.abort_on_drop());
+        task
+    }
+
+    fn current(&self) -> Option<&Channel> {
+        self.rooms.iter().find(|r| r.id == self.selected)
+    }
+    fn picked(&self) -> Option<&Line> {
+        self.lines
+            .iter()
+            .find(|l| Some(&l.id) == self.picked.as_ref())
+    }
+
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        let g = self.generation;
+        let sid = self.session;
+        match msg {
+            Msg::Tab(reverse) => {
+                return if reverse {
+                    operation::focus_previous()
+                } else {
+                    operation::focus_next()
+                };
+            }
+            Msg::Theme => self.light = !self.light,
+            Msg::Server(v) => self.server = v,
+            Msg::Secret(v) => self.secret = v,
+            Msg::User(v) => self.user = v,
+            Msg::Discover if !self.busy => {
+                self.busy = true;
+                self.notice = "";
+                return Task::perform(auth::discover(self.server.clone()), Msg::Found);
+            }
+            Msg::Found(result) => {
+                self.busy = false;
+                match result {
+                    Ok(m) => self.methods = Some(m),
+                    Err(e) => self.notice = e,
+                }
+            }
+            Msg::Reset => self.reset(),
+            Msg::Restore => {
+                self.busy = true;
+                return Task::perform(auth::restore(), Msg::Session);
+            }
+            Msg::Forget => {
+                self.busy = true;
+                return Task::perform(auth::forget(), |r| Msg::LoggedOut(r.map(|_| false)));
+            }
+            Msg::Login(browser) if !self.busy => {
+                if let Some(options) = self.methods.clone() {
+                    self.busy = true;
+                    self.notice = "";
+                    let password = std::mem::take(&mut self.secret);
+                    let method = if browser {
+                        Method::Browser
+                    } else {
+                        Method::Password(self.user.clone(), password)
+                    };
+                    return Task::perform(auth::login(options, method), |r| {
+                        Msg::Session(r.map(Some))
+                    });
+                }
+            }
+
+            Msg::Session(result) => {
+                self.busy = false;
+                self.notice = "";
+                match result {
+                    Ok(Some(client)) => {
+                        self.client = Some(client.clone());
+                        self.restore_error = false;
+                        return Task::perform(
+                            async move { sync::rooms(&client).await },
+                            move |r| Msg::Cached(sid, r),
+                        );
+                    }
+                    Ok(None) => self.reset(),
+                    Err(e) => {
+                        self.restore_error = self.methods.is_none();
+                        self.notice = e;
+                    }
+                }
+            }
+            Msg::Cached(s, rooms) if s == sid => {
+                self.rooms = rooms;
+                if let Some(client) = self.client.clone() {
+                    return self.sync(client);
+                }
+            }
+            Msg::Synced(s, (state, rooms)) if s == sid => {
+                self.connection = state;
+                if state == Connection::Expired {
+                    self.reset();
+                    self.busy = true;
+                    return Task::perform(auth::forget(), |r| Msg::LoggedOut(r.map(|_| false)));
+                }
+                if state == Connection::Online {
+                    self.rooms = rooms;
+                    if !self.selected.is_empty() && self.current().is_none() {
+                        self.clear_room();
+                    }
+                }
+                if let Some(client) = self.client.clone() {
+                    return self.sync(client);
+                }
+            }
+            Msg::Logout => {
+                if let Some(client) = self.client.take() {
+                    self.reset();
+                    self.busy = true;
+                    return Task::perform(auth::logout(client), Msg::LoggedOut);
+                }
+            }
+            Msg::LoggedOut(result) => {
+                self.reset();
+                match result {
+                    Ok(true) => self.notice = "Signed out.",
+                    Ok(false) => {
+                        self.notice =
+                            "Session cleared locally. Check active devices in your other client."
+                    }
+                    Err(e) => {
+                        self.restore_error = true;
+                        self.notice = e
+                    }
+                }
+            }
+            Msg::Filter(v) => self.filter = v,
+            Msg::Section(section) => {
+                self.clear_room();
+                self.section = section;
+                self.filter.clear();
+            }
+            Msg::Select(id) => {
+                self.clear_room();
+                self.selected = id;
+                if let Some(c) = self.current() {
+                    if c.invited || c.space {
+                        self.panel = Panel::Room;
+                    } else {
+                        let g = self.generation;
+                        let room = c.room.clone();
+                        self.loading = true;
+                        return Task::batch([
+                            Task::perform(avatar(room.clone()), move |a| Msg::Avatar(g, a)),
+                            Task::perform(chat::open(room), move |r| Msg::Opened(g, r)),
+                        ]);
+                    }
+                }
+            }
+            Msg::Avatar(n, a) if n == g => self.avatar = a,
+            Msg::Opened(n, r) if n == g => {
+                self.loading = false;
+                match r {
+                    Err(e) => self.notice = e,
+                    Ok(t) => {
+                        self.timeline = Some(t.clone());
+                        let typing =
+                            Task::run(chat::typing(t.room().clone()), move |s| Msg::Typing(g, s));
+                        let stream = iced::futures::stream::once(chat::watch(t)).flatten();
+                        let (task, h) =
+                            Task::batch([typing, Task::run(stream, move |v| Msg::Lines(g, v))])
+                                .abortable();
+                        self.watch = Some(h.abort_on_drop());
+                        return task;
+                    }
+                }
+            }
+            Msg::Typing(n, s) if n == g => self.typing = s,
+            Msg::Lines(n, v) if n == g => {
+                let latest = self.lines.last().map(|l| &l.id) != v.last().map(|l| &l.id);
+                self.lines = v;
+                if latest && self.back == 0 {
+                    return bottom();
+                }
+            }
+
+            Msg::Draft(v) if !self.sending => {
+                self.draft = v;
+                let active = !self.draft.is_empty();
+                if let Some(t) = self.timeline.clone()
+                    && (!active || self.last_notice.is_none_or(|i| i.elapsed().as_secs() >= 4))
+                {
+                    self.last_notice = active.then(Instant::now);
+                    return Task::perform(
+                        async move {
+                            let _ = t.room().typing_notice(active).await;
+                        },
+                        |_| Msg::TypingSent,
+                    );
+                }
+            }
+            Msg::Send if !self.sending && !self.draft.trim().is_empty() => {
+                if let Some(t) = self.timeline.clone() {
+                    self.sending = true;
+                    self.notice = "";
+                    let body = self.draft.clone();
+                    let edit = self.edit.clone();
+                    let reply = self.reply.clone();
+                    return Task::perform(
+                        async move {
+                            if let Some(id) = edit {
+                                chat::act(t.clone(), Action::Edit(id, body)).await
+                            } else if let Some(id) = reply {
+                                chat::act(t.clone(), Action::Reply(id, body)).await
+                            } else {
+                                chat::send(t.clone(), body).await
+                            }
+                        },
+                        move |r| Msg::Sent(g, r),
+                    );
+                }
+            }
+            Msg::Sent(n, r) if n == g => {
+                self.sending = false;
+                match r {
+                    Err(e) => self.notice = e,
+                    Ok(()) => {
+                        self.draft.clear();
+                        self.edit = None;
+                        self.reply = None;
+                        self.picked = None;
+                        self.back = 0;
+                        self.last_notice = None;
+                        if let Some(t) = self.timeline.clone() {
+                            return Task::batch([
+                                bottom(),
+                                Task::perform(
+                                    async move {
+                                        let _ = t.room().typing_notice(false).await;
+                                    },
+                                    |_| Msg::TypingSent,
+                                ),
+                            ]);
+                        }
+                    }
+                }
+            }
+
+            Msg::More if !self.loading => {
+                if client_core::page(self.lines.len(), self.back).start > 0 {
+                    self.back = (self.back + 50).min(self.lines.len().saturating_sub(60));
+                } else if let Some(t) = self.timeline.clone() {
+                    self.loading = true;
+                    return Task::perform(chat::older(t), move |r| Msg::History(g, r));
+                }
+            }
+            Msg::History(n, r) if n == g => {
+                self.loading = false;
+                match r {
+                    Ok(end) => {
+                        self.end = end;
+                        self.back = self.lines.len().saturating_sub(60)
+                    }
+                    Err(e) => self.notice = e,
+                }
+            }
+            Msg::Latest => {
+                self.back = 0;
+                return bottom();
+            }
+            Msg::Pick(id) => {
+                self.picked = Some(id);
+                self.confirm = false;
+            }
+            Msg::Reply => {
+                self.reply = self.picked.take();
+                self.edit = None;
+                return operation::focus(Id::new("composer"));
+            }
+            Msg::Edit => {
+                if let Some(line) = self.picked()
+                    && line.editable
+                {
+                    self.draft = line.body.clone();
+                    self.edit = self.picked.take();
+                    self.reply = None;
+                    return operation::focus(Id::new("composer"));
+                }
+            }
+            Msg::Redact => self.confirm = true,
+            Msg::Retry => {
+                if let (Some(t), Some(id)) = (self.timeline.clone(), self.picked.take()) {
+                    return Task::perform(chat::retry(t, id), move |r| Msg::Done(g, r));
+                }
+            }
+            Msg::Act(action) => {
+                self.picked = None;
+                if let Some(t) = self.timeline.clone() {
+                    return Task::perform(chat::act(t, action), move |r| Msg::Done(g, r));
+                }
+            }
+            Msg::Accept => {
+                if let Some(c) = self.current() {
+                    let room = c.room.clone();
+                    return Task::perform(
+                        async move {
+                            room.join()
+                                .await
+                                .map(|_| ())
+                                .map_err(|_| "Could not join room.")
+                        },
+                        move |r| Msg::Done(g, r),
+                    );
+                }
+            }
+            Msg::Attach => {
+                if let Some(t) = self.timeline.clone() {
+                    return Task::perform(
+                        async move {
+                            if let Some(f) = rfd::AsyncFileDialog::new()
+                                .set_title("Send file to this room (up to 20 MiB)")
+                                .pick_file()
+                                .await
+                            {
+                                media::upload(t, f.path().to_owned()).await?;
+                            }
+                            Ok(())
+                        },
+                        move |r| Msg::Done(g, r),
+                    );
+                }
+            }
+            Msg::Save => {
+                if let (Some(t), Some(src)) = (
+                    self.timeline.clone(),
+                    self.picked().and_then(|l| l.media.clone()),
+                ) {
+                    return Task::perform(
+                        async move {
+                            if let Some(f) = rfd::AsyncFileDialog::new()
+                                .set_title("Save decrypted file to a new path")
+                                .save_file()
+                                .await
+                            {
+                                media::download(t, src, f.path().to_owned()).await?;
+                            }
+                            Ok(())
+                        },
+                        move |r| Msg::Done(g, r),
+                    );
+                }
+            }
+            Msg::Show(panel) => {
+                self.secret.clear();
+                self.panel = panel;
+                if panel == Panel::Account
+                    && let Some(client) = self.client.clone()
+                {
+                    return Task::perform(crypto::status(client), move |s| Msg::Security(sid, s));
+                }
+            }
+            Msg::Security(s, value) if s == sid => self.security = value,
+            Msg::Recover | Msg::Backup => {
+                if let Some(client) = self.client.clone() {
+                    let key = std::mem::take(&mut self.secret);
+                    let backup = matches!(msg, Msg::Backup);
+                    self.notice = "Updating keys…";
+                    return Task::perform(
+                        async move {
+                            if backup {
+                                crypto::backup(client).await
+                            } else {
+                                crypto::recover(client, key).await
+                            }
+                        },
+                        move |r| Msg::Done(g, r),
+                    );
+                }
+            }
+            Msg::Done(n, result) if n == g => {
+                self.notice = result.err().unwrap_or("");
+                if self.panel == Panel::Account
+                    && let Some(client) = self.client.clone()
+                {
+                    return Task::perform(crypto::status(client), move |s| Msg::Security(sid, s));
+                }
+            }
+            Msg::Back => {
+                self.panel = Panel::Chat;
+                self.secret.clear();
+                self.notice = "";
+                self.picked = None;
+                self.reply = None;
+                if self.edit.take().is_some() {
+                    self.draft.clear()
+                }
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+}
+
+fn bottom() -> Task<Msg> {
+    operation::snap_to_end(Id::new("history"))
+}
+
+async fn avatar(room: matrix_sdk::Room) -> Option<iced::widget::image::Handle> {
+    use matrix_sdk::media::{MediaFormat, MediaThumbnailSettings};
+    let bytes = room
+        .avatar(MediaFormat::Thumbnail(MediaThumbnailSettings::new(
+            64u32.into(),
+            64u32.into(),
+        )))
+        .await
+        .ok()??;
+    if bytes.len() > 1024 * 1024 {
+        return None;
+    }
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(1024);
+    limits.max_image_height = Some(1024);
+    reader.limits(limits);
+    let img = reader.decode().ok()?.thumbnail(64, 64).to_rgba8();
+    Some(iced::widget::image::Handle::from_rgba(
+        img.width(),
+        img.height(),
+        img.into_raw(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reset_drops_private_state_and_ignores_old_updates() {
+        let mut app = App {
+            secret: "input".into(),
+            draft: "draft".into(),
+            ..Default::default()
+        };
+        app.reset();
+        let _ = app.update(Msg::Typing(0, "old".into()));
+        assert!(app.secret.is_empty() && app.draft.is_empty() && app.typing.is_empty());
+        assert!(!format!("{:?}", Msg::Secret("input".into())).contains("input"));
+    }
 }

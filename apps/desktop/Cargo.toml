@@ -9,3 +9,9 @@ repository.workspace = true
 [dependencies]
 client-core.workspace = true
 matrix-service.workspace = true
+iced = { version = "0.14", default-features = false, features = ["tiny-skia","tokio","x11","wayland","crisp","advanced-shaping","image-without-codecs"] }
+image = { version = "0.25", default-features = false, features = ["png","jpeg","webp"] }
+matrix-sdk.workspace = true
+tokio.workspace = true
+rfd = "0.17"
+jiff = "1"

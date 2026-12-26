@@ -54,3 +54,13 @@ Logout drops the local credential and attempts server revocation. If revocation
 fails or you forget a session locally, revoke the old device from another client.
 SQLite directories remain on disk. Treat application data, OS backups, crash
 reports and exported files as sensitive. Never attach them to an issue.
+
+Room encryption describes the SDK's room state. It does not verify the identity
+of every sender. Unknown encryption state blocks outgoing content. Device trust
+and backup status are separate. This alpha has no interactive emoji or QR
+verification. Use another trusted client to maintain recovery and verify your
+backup before signing out. Enter recovery material only in the local UI.
+
+Typing, public read receipts, membership and room metadata can reveal activity.
+Only use the file picker for files you intend to share. Downloads are buffered
+in memory and saved as plaintext. Do not open untrusted attachments.

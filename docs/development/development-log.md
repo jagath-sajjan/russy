@@ -60,3 +60,7 @@ Added media.rs and timeline media sources with MIME dependency. Uploads send gen
 ## 2026-12-26 • M5 SDK encryption
 
 Added crypto.rs and auth, chat and media guards. SDK encrypted SQLite stores, automatic cross-signing bootstrap, optional backup and key recovery, strict shield warnings and decryption errors are wired. Unknown-state rejection and standard gate passed. Actual cross-device encryption, backup and recovery unverified. No SAS or QR verification UI, no audit. Back up keys in a trusted client before logout.
+
+## 2026-12-26 • M6 desktop
+
+Replaced Hello World with Iced application state and views. Updated client-core navigation and benchmark, workspace version and manifests, architecture, security, contribution and setup guides. Tab, Escape, themes, DMs, Space navigation, invitation acceptance, continuous sync, account settings and message actions wired. Standard gate passed with 16 tests including reset, stale events and page bounds. Runtime and live-account validation pending. Windows SDK linkage needs a correction after CI run 51945373922.

@@ -72,3 +72,9 @@ Report security vulnerabilities according to SECURITY.md.
 
 By contributing to Russy, you agree that your
 contributions are licensed under the project's license.
+
+Run cargo fmt --all and cargo check --workspace before the locked checks.
+Use loopback mocks for CI. Keep public network checks ignored by default.
+Describe which platforms were launched and which were only compiled.
+For account-dependent tests use the [manual checklist](docs/development/setup.md).
+Do not post recovery material or chat transcripts in test reports.

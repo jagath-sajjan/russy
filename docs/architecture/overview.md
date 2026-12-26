@@ -1,17 +1,23 @@
-Native desktop app and usr interface.
+# Desktop architecture
 
-## Dependency rules
+The Iced application in apps/desktop owns the screen state, Tokio tasks, native
+file pickers and session lifecycle. A session generation guards sync results.
+A separate room generation guards timeline snapshots, media updates and replies.
+Changing rooms drops the stream handles. Logout discards the UI state before
+revoking the SDK session. Closing the window retains the session.
 
-- client-core & matrix-service must be independted of UI.
-- desktop cordinates app components.
-- circular deps are prohibited.
+client-core holds pure navigation and timeline paging rules. matrix-service owns
+connection validation, the HTTPS transport, Matrix authentication, keyring
+access, SQLite-backed SDK clients, synchronization, encryption, timelines and
+media. Both libraries are independent of Iced.
 
-## Secuirty 
+The client restores a single Matrix session and renders the cached room list
+before starting long polling. Only one sync request chain runs per session.
+Transient errors preserve the last room list and delay retries up to 64 seconds.
+Unknown tokens stop the loop. The SDK manages event identity, local echoes,
+send queue storage and encrypted-room processing. Each active timeline update
+projects up to 500 messages. The desktop lays out at most 60 at a time.
+History beyond this window and full-text indexing are outside this alpha.
 
-russy delegates matrix cryptographic operations to the offical matrix rust sdk.
-
-custom cryptographic implementations are outside the scope of the project.
-
-## status 
-
-architecture is provisional & will evolve through documented architectural decisions.
+No Russy service is involved. Room membership, invitations and Space links are
+Matrix state. See [security notes](../../SECURITY.md) before testing.

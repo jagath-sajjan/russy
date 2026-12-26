@@ -31,3 +31,18 @@ status: accepted
 init development targets desktop platforms.
 mobile & web clients may be considered after
 the application core becomes sufficiently mature.
+
+## ADR 006 — Desktop runtime
+
+Use Iced 0.14 with Tokio and tiny-skia. This avoids requiring a particular
+GPU API. Keyboard event subscriptions handle focus and cancellation. Native
+file selection stays in the desktop application. OS secrets go through keyring
+in blocking workers. Never print the contents of a desktop message.
+
+## ADR 007 — Matrix integration
+
+Use the same 0.21 SDK and SDK UI releases. Classic sync works independently of a
+sliding sync deployment. SDK UI owns timeline updates, edits and local echoes.
+No custom encryption, dedicated backend or parallel plaintext message store.
+Use the local encrypted store even when online. Do not retry an encrypted send
+as plaintext. Only the SDK decides which events to encrypt under Matrix rules.
