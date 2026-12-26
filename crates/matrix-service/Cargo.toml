@@ -1,10 +1,13 @@
+
 [package]
 name = "matrix-service"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
-anyhow = "1.0.105"
-matrix-sdk = "0.21.0"
-tokio = { version = "1.55.0", features = ["full"] }
-tracing = "0.1.45"
+anyhow.workspace = true
+matrix-sdk.workspace = true
+tokio.workspace = true
+tracing.workspace = true

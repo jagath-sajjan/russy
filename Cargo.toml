@@ -8,5 +8,15 @@ members = [
 
 [workspace.package]
 version = "0.1.0"
-edition = "2026"
-license = "GPL-3.0"
+edition = "2024"
+license = "GPL-3.0-only"
+repository = "https://github.com/jagath-sajjan/russy"
+
+[workspace.dependencies]
+anyhow = "1.0.105"
+matrix-sdk = "0.21.0"
+tokio = { version = "1.55.0", features = ["full"] }
+tracing = "0.1.45"
+
+client-core = { path = "crates/client-core" }
+matrix-service = { path = "crates/matrix-service" }
