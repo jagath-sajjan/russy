@@ -16,6 +16,7 @@ pub struct Channel {
     pub invited: bool,
     pub children: Vec<String>,
     pub unread: u64,
+    pub mentions: u64,
     pub members: u64,
 }
 
@@ -31,7 +32,7 @@ pub async fn rooms(client: &Client) -> Vec<Channel> {
             .display_name()
             .await
             .map(|n| n.to_string())
-            .unwrap_or_else(|_| id.clone());
+            .unwrap_or_else(|_| "Unnamed room".into());
         let mut children = Vec::new();
         if room.is_space()
             && let Ok(events) = room
@@ -58,6 +59,7 @@ pub async fn rooms(client: &Client) -> Vec<Channel> {
             invited: room.state() == RoomState::Invited,
             children,
             unread: room.num_unread_messages(),
+            mentions: room.num_unread_mentions(),
             members: room.joined_members_count(),
             room,
         });

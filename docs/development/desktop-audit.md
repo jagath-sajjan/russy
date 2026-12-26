@@ -32,3 +32,8 @@ headings, repeated event cards and low-contrast inputs. The native palette now
 follows Iced system appearance, with a dark fallback. The desktop uses
 Helvetica Neue on macOS, Segoe UI on Windows and system sans on Linux. Text
 contrast is covered by a unit test for both palettes.
+
+The shell collapses to one pane beside the rail below 780 logical pixels.
+Members replace the center below 1040 pixels. Space and room badges use the
+SDK unread and mention counters. Original line icons are part of Russy under
+the repository license. They use tiny-skia, already the Iced renderer.

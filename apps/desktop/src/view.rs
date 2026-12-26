@@ -1,12 +1,17 @@
 use super::*;
+mod components;
+mod navigation;
+mod shell;
 use chat::Delivery;
+use components::*;
+use iced::widget::{mouse_area, opaque, stack};
 use iced::{
     Center, Element, Fill,
     widget::{
-        Column, Row, button, column, container, row, rule, scrollable, space, text, text_input,
-        tooltip,
+        Column, button, column, container, row, rule, scrollable, space, text, text_input, tooltip,
     },
 };
+use icons::Icon;
 
 type View<'a> = Element<'a, Msg>;
 use design::*;
@@ -36,173 +41,6 @@ fn short(s: &str, max: usize) -> String {
 }
 
 impl App {
-    pub fn view(&self) -> View<'_> {
-        let Some(client) = self.client.as_ref() else {
-            return self.login_view();
-        };
-        let mut rail = column![text("R").font(BOLD).size(28).style(text::primary)]
-            .spacing(10)
-            .align_x(Center);
-        let nav = |label: String, section: Section| {
-            let active = section == self.section;
-            button(text(label).size(LABEL).font(BOLD).center().width(Fill))
-                .width(52)
-                .padding([12, 2])
-                .style(if active {
-                    control(Kind::Selected)
-                } else {
-                    control(Kind::Soft)
-                })
-                .on_press(Msg::Section(section))
-        };
-        rail = rail
-            .push(nav("All".into(), Section::Home))
-            .push(nav("DM".into(), Section::Direct))
-            .push(rule::horizontal(1));
-        for r in self.rooms.iter().filter(|c| c.space && !c.invited) {
-            rail = rail.push(
-                tooltip(
-                    nav(
-                        r.name.chars().take(2).collect::<String>().to_uppercase(),
-                        Section::Space(r.id.clone()),
-                    ),
-                    text(&r.name),
-                    tooltip::Position::Right,
-                )
-                .style(panel),
-            );
-        }
-        let parent = match &self.section {
-            Section::Space(id) => self.rooms.iter().find(|r| &r.id == id),
-            _ => None,
-        };
-        let name = parent
-            .map(|c| c.name.as_str())
-            .unwrap_or(if self.section == Section::Direct {
-                "Direct messages"
-            } else {
-                "All rooms"
-            });
-        let mut empty = true;
-        let mut channels = Column::new().spacing(XS);
-        let query = self.filter.to_lowercase();
-        for c in &self.rooms {
-            if (!c.invited && c.space && parent.is_none())
-                || !self.section.includes(
-                    c.direct,
-                    &c.id,
-                    parent.map_or(&[], |r| r.children.as_slice()),
-                )
-                || !c.name.to_lowercase().contains(&query)
-            {
-                continue;
-            }
-            let prefix = if c.invited {
-                "Invite · "
-            } else if c.space {
-                "› "
-            } else if c.direct {
-                "@ "
-            } else {
-                "# "
-            };
-            let target = if c.space && !c.invited {
-                Msg::Section(Section::Space(c.id.clone()))
-            } else {
-                Msg::Select(c.id.clone())
-            };
-            let mut label = row![
-                text(format!("{prefix}{}", short(&c.name, 21)))
-                    .size(15)
-                    .width(Fill)
-            ]
-            .spacing(XS);
-            if c.unread > 0 {
-                label = label.push(text(c.unread.to_string()).font(BOLD).size(CAPTION))
-            }
-            empty = false;
-            channels = channels.push(
-                button(label)
-                    .width(Fill)
-                    .padding(9)
-                    .style(if self.selected == c.id {
-                        control(Kind::Selected)
-                    } else {
-                        control(Kind::Quiet)
-                    })
-                    .on_press(target),
-            );
-        }
-        if empty {
-            channels = channels.push(text("No matching rooms").size(LABEL))
-        }
-        let status = match self.connection {
-            Connection::Online => "Online".into(),
-            Connection::Retry(_) => {
-                format!("Reconnecting in {}s", self.connection.delay().as_secs())
-            }
-            _ => "Syncing…".into(),
-        };
-        let mut side = column![
-            minor("Join or create", Msg::Show(Panel::Explore)),
-            title(name),
-            text_input("Find a room", &self.filter)
-                .style(input)
-                .on_input(Msg::Filter)
-                .padding(9)
-        ]
-        .spacing(MD);
-        if let Some(p) = parent {
-            side = side.push(minor("Space details", Msg::Select(p.id.clone())))
-        }
-        let side = side
-            .push(scrollable(channels).height(Fill))
-            .push(rule::horizontal(1))
-            .push(text(status).size(CAPTION).style(text::primary))
-            .push(
-                button(
-                    row![
-                        text(short(client.user_id().map_or("", |u| u.as_str()), 16))
-                            .size(LABEL)
-                            .width(Fill),
-                        text("Settings").size(CAPTION)
-                    ]
-                    .align_y(Center),
-                )
-                .width(Fill)
-                .padding(8)
-                .on_press(Msg::Show(Panel::Account))
-                .style(control(Kind::Soft)),
-            );
-        let body = match self.panel {
-            Panel::Chat => self.chat_view(),
-            Panel::Account => self.account_view(client),
-            Panel::Room => self.room_view(),
-            Panel::Explore => self.explore(),
-        };
-        let mut center = column![].spacing(10);
-        if !self.notice.is_empty() {
-            center = center.push(text(self.notice).style(text::danger))
-        }
-        row![
-            container(scrollable(rail))
-                .width(RAIL)
-                .style(|t| surface(tokens(t).rail, 0.))
-                .padding(10)
-                .height(Fill),
-            container(side)
-                .width(SIDE)
-                .padding(14)
-                .height(Fill)
-                .style(|t| surface(tokens(t).side, 0.)),
-            container(center.push(body))
-                .padding(18)
-                .height(Fill)
-                .width(Fill)
-        ]
-        .into()
-    }
-
     fn login_view(&self) -> View<'_> {
         let mut form = column![
             text("R U S S Y").size(BODY).font(BOLD).style(text::primary),
@@ -417,22 +255,19 @@ impl App {
             .center(Fill)
             .into();
         };
-        let mut head = Row::new().height(HEADER).align_y(Center).spacing(10);
-        if let Some(h) = &self.avatar {
-            head = head.push(iced::widget::image(h.clone()).width(36).height(36))
+        let mut body = column![self.header(c), divider()];
+        if self.find {
+            body = body.push(
+                container(
+                    text_input("Search loaded messages", &self.query)
+                        .id("query")
+                        .style(input)
+                        .on_input(Msg::Query)
+                        .padding(SM),
+                )
+                .padding(SM),
+            );
         }
-        head = head.push(
-            column![
-                text(short(&c.name, 34)).font(BOLD).size(19),
-                text(crypto::label(&c.room)).size(CAPTION)
-            ]
-            .width(Fill),
-        );
-        if self.timeline.is_some() {
-            head = head.push(minor("Mark read", Msg::Act(Action::Read)))
-        }
-        head = head.push(minor("Details", Msg::Show(Panel::Room)));
-        let mut body = column![head, rule::horizontal(1)].spacing(MD);
         if self.timeline.is_none() {
             if self.loading {
                 body = body.push(text("Opening conversation…"))
@@ -441,7 +276,13 @@ impl App {
             }
             return body.into();
         }
-        let range = client_core::page(self.lines.len(), self.back);
+        let q = self.query.to_lowercase();
+        let matches: Vec<_> = self
+            .lines
+            .iter()
+            .filter(|l| q.is_empty() || l.body.to_lowercase().contains(&q))
+            .collect();
+        let range = client_core::page(matches.len(), self.back);
         let mut list = Column::new().spacing(5).padding(6).width(Fill);
         if self.loading {
             list = list.push(text("Loading history…"))
@@ -460,7 +301,7 @@ impl App {
         if self.lines.is_empty() {
             list = list.push(text("No messages loaded yet."))
         }
-        for line in &self.lines[range] {
+        for line in &matches[range] {
             let time = jiff::Timestamp::from_millisecond(line.time as i64)
                 .map(|t| t.strftime("%b %d  %H:%M UTC").to_string())
                 .unwrap_or_default();

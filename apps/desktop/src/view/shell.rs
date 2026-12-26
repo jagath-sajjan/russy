@@ -1,0 +1,212 @@
+use super::*;
+use iced::widget::column;
+
+impl App {
+    pub(crate) fn narrow(&self) -> bool {
+        self.width > 0. && self.width < NARROW
+    }
+    pub(crate) fn view(&self) -> View<'_> {
+        let Some(client) = self.client.as_ref() else {
+            return self.login_view();
+        };
+        let p = self.colors();
+        let mut layout = row![self.rail()];
+        if !self.hidden {
+            layout = layout.push(self.channels(client));
+        }
+        if self.hidden || !self.narrow() {
+            let body = match self.panel {
+                Panel::Chat => self.chat_view(),
+                Panel::Account => container(self.account_view(client)).padding(LG).into(),
+                Panel::Room => container(self.room_view()).padding(XL).into(),
+                Panel::Explore => container(self.explore()).padding(XL).into(),
+            };
+            if self.people && self.panel == Panel::Chat && self.width < WIDE {
+                layout = layout.push(self.people_panel());
+            } else {
+                layout = layout.push(
+                    container(body)
+                        .width(Fill)
+                        .height(Fill)
+                        .style(move |_| surface(p.chat, 0.)),
+                );
+                if self.people && self.panel == Panel::Chat {
+                    layout = layout.push(container(self.people_panel()).width(PEOPLE));
+                }
+            }
+        }
+        let mut screen = stack![layout];
+        if !self.notice.is_empty() {
+            let toast = container(
+                row![
+                    text(self.notice).size(LABEL),
+                    action(Icon::Close, "Dismiss", Msg::Dismiss, p)
+                ]
+                .align_y(Center)
+                .spacing(SM),
+            )
+            .padding([XS, MD])
+            .style(panel);
+            screen = screen.push(
+                container(toast)
+                    .align_right(Fill)
+                    .align_bottom(Fill)
+                    .padding([HEADER as f32, MD]),
+            );
+        }
+        if let Some(menu) = &self.menu {
+            screen = screen.push(self.dialog(self.menu_view(menu)));
+        }
+        screen.into()
+    }
+    pub(super) fn dialog<'a>(&self, body: View<'a>) -> View<'a> {
+        let shade = mouse_area(
+            container(space::horizontal())
+                .height(Fill)
+                .style(|_| surface(iced::Color::BLACK.scale_alpha(0.42), 0.)),
+        )
+        .on_press(Msg::Dismiss);
+        let content = container(opaque(
+            container(body).style(panel).max_width(344).padding(MD),
+        ))
+        .padding(MD)
+        .center(Fill);
+        opaque(stack![shade, content])
+    }
+    fn menu_view<'a>(&'a self, menu: &'a Menu) -> View<'a> {
+        let p = self.colors();
+        let mut options = column![].spacing(XS);
+        match menu {
+            Menu::Community => {
+                if let Some(space) = self.parent() {
+                    options = options.push(entry(
+                        Icon::Settings,
+                        "Space details",
+                        Msg::Details(space.id.clone()),
+                        p,
+                    ));
+                }
+                options = options
+                    .push(entry(
+                        Icon::Plus,
+                        "Join or create",
+                        Msg::Show(Panel::Explore),
+                        p,
+                    ))
+                    .push(entry(
+                        Icon::Settings,
+                        "Account settings",
+                        Msg::Show(Panel::Account),
+                        p,
+                    ));
+            }
+            Menu::Channel(id) => {
+                if let Some(c) = self.rooms.iter().find(|r| &r.id == id) {
+                    options = options
+                        .push(text(&c.name).font(BOLD))
+                        .push(entry(Icon::Chat, "Open", Self::target(c), p))
+                        .push(entry(
+                            Icon::Settings,
+                            "Details",
+                            Msg::Details(id.clone()),
+                            p,
+                        ));
+                }
+            }
+            Menu::Room => {
+                options = options.push(entry(
+                    Icon::Settings,
+                    "Room details",
+                    Msg::Show(Panel::Room),
+                    p,
+                ));
+                if self.timeline.is_some() {
+                    options = options.push(entry(
+                        Icon::Check,
+                        "Mark read · public receipt",
+                        Msg::Act(Action::Read),
+                        p,
+                    ));
+                }
+            }
+        }
+        options
+            .push(entry(Icon::Close, "Cancel", Msg::Dismiss, p))
+            .into()
+    }
+    fn people_panel(&self) -> View<'_> {
+        let p = self.colors();
+        let mut body = column![
+            row![
+                text("Members").font(BOLD).width(Fill),
+                action(Icon::Close, "Close members", Msg::TogglePeople, p)
+            ]
+            .align_y(Center),
+            divider()
+        ]
+        .spacing(MD);
+        for m in self.members.iter().take(200) {
+            body = body.push(text(&m.id).size(LABEL));
+        }
+        container(list(body).height(Fill))
+            .width(Fill)
+            .padding(MD)
+            .style(move |_| surface(p.side, 0.))
+            .into()
+    }
+    pub(super) fn header<'a>(&'a self, c: &'a Channel) -> View<'a> {
+        let p = self.colors();
+        let topic = c.room.topic().unwrap_or_default();
+        let mut name = column![tip(
+            text(short(&c.name, if self.narrow() { 14 } else { 28 }))
+                .font(BOLD)
+                .size(BODY),
+            &c.name
+        )]
+        .width(Fill);
+        if !topic.is_empty() && !self.narrow() {
+            name = name.push(tip(
+                text(short(&topic, 36)).size(CAPTION).color(p.muted),
+                topic,
+            ));
+        }
+        let mut head = row![action(Icon::Menu, "Toggle rooms", Msg::ToggleNav, p)]
+            .align_y(Center)
+            .spacing(XS);
+        if !self.narrow() {
+            head = head.push(if c.avatar.is_some() {
+                self.face(&c.name, &c.id, c.avatar.as_deref(), FACE)
+            } else {
+                container(glyph(Icon::Hash, p.muted, 22))
+                    .center_x(32)
+                    .into()
+            });
+        }
+        let encrypted = c.room.encryption_state() == matrix_sdk::EncryptionState::Encrypted;
+        head = head.push(name).push(tip(
+            glyph(
+                if encrypted { Icon::Lock } else { Icon::Alert },
+                if encrypted { p.secondary } else { p.warning },
+                ICON,
+            ),
+            crypto::label(&c.room),
+        ));
+        if self.timeline.is_some() {
+            head = head
+                .push(action(Icon::Search, "Search loaded messages", Msg::Find, p))
+                .push(action(Icon::People, "Toggle members", Msg::TogglePeople, p));
+        }
+        if !self.narrow() {
+            head = head.push(action(
+                Icon::Settings,
+                "Room settings",
+                Msg::Show(Panel::Room),
+                p,
+            ));
+        }
+        head.push(action(Icon::More, "Room actions", Msg::Menu(Menu::Room), p))
+            .height(HEADER)
+            .padding([0., MD])
+            .into()
+    }
+}

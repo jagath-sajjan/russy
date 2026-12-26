@@ -191,6 +191,21 @@ pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
     }
 }
 
+pub const ICON: u32 = 18;
+pub const HIT: u32 = 32;
+pub const FACE: u32 = 36;
+pub const PEOPLE: u32 = 236;
+pub const NARROW: f32 = 780.;
+pub const WIDE: f32 = 1040.;
+pub const TINTS: [Color; 7] = [
+    color!(0x5759a3),
+    color!(0x286964),
+    color!(0x894c6a),
+    color!(0x775638),
+    color!(0x3d6296),
+    color!(0x67518c),
+    color!(0x306b7d),
+];
 #[cfg(test)]
 mod tests {
     use super::*;

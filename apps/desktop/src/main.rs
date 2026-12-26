@@ -1,4 +1,6 @@
+mod avatars;
 mod design;
+mod icons;
 mod view;
 use client_core::Section;
 use iced::{
@@ -21,7 +23,7 @@ fn main() -> iced::Result {
         .title("Russy")
         .window(iced::window::Settings {
             size: Size::new(1140., 760.),
-            min_size: Some(Size::new(800., 560.)),
+            min_size: Some(Size::new(480., 460.)),
             ..Default::default()
         })
         .centered()
@@ -29,6 +31,7 @@ fn main() -> iced::Result {
         .theme(|s: &App| design::theme(s.appearance.resolve(s.system)))
         .subscription(|_| {
             iced::Subscription::batch([
+                iced::window::resize_events().map(|(_, s)| Msg::Resize(s)),
                 iced::system::theme_changes().map(Msg::System),
                 iced::keyboard::listen().filter_map(|event| match event {
                     iced::keyboard::Event::KeyPressed {
@@ -57,7 +60,21 @@ enum Panel {
 }
 
 #[derive(Clone)]
+enum Menu {
+    Community,
+    Channel(String),
+    Room,
+}
+#[derive(Clone)]
 enum Msg {
+    Resize(Size),
+    ToggleNav,
+    Menu(Menu),
+    Dismiss,
+    Details(String),
+    TogglePeople,
+    Find,
+    Query(String),
     Field(String),
     Join(String),
     Create(bool),
@@ -87,7 +104,7 @@ enum Msg {
     Opened(u64, Outcome<Arc<Timeline>>),
     Lines(u64, Vec<Line>),
     Typing(u64, String),
-    Avatar(u64, Option<iced::widget::image::Handle>),
+    Avatar(u64, String, Option<iced::widget::image::Handle>),
     Accept,
     TypingSent,
     Draft(String),
@@ -144,7 +161,14 @@ struct App {
     system: iced::theme::Mode,
     panel: Panel,
     security: String,
-    avatar: Option<iced::widget::image::Handle>,
+    avatars: std::collections::HashMap<String, Option<iced::widget::image::Handle>>,
+    fetching: std::collections::HashSet<String>,
+    width: f32,
+    hidden: bool,
+    people: bool,
+    menu: Option<Menu>,
+    find: bool,
+    query: String,
     generation: u64,
     selected: String,
     timeline: Option<Arc<Timeline>>,
@@ -181,6 +205,7 @@ impl App {
 
     fn reset(&mut self) {
         *self = Self {
+            width: self.width,
             appearance: self.appearance,
             system: self.system,
             server: self.server.clone(),
@@ -196,7 +221,10 @@ impl App {
         self.members.clear();
         self.pending = None;
         self.watch = None;
-        self.avatar = None;
+        self.menu = None;
+        self.people = false;
+        self.find = false;
+        self.query.clear();
         self.timeline = None;
         self.selected.clear();
         self.lines.clear();
@@ -237,6 +265,40 @@ impl App {
         let g = self.generation;
         let sid = self.session;
         match msg {
+            Msg::Resize(size) => {
+                if size.width < design::NARROW && !self.narrow() {
+                    self.hidden = !self.selected.is_empty() || self.panel != Panel::Chat;
+                }
+                self.width = size.width;
+            }
+            Msg::ToggleNav => self.hidden = !self.hidden,
+            Msg::Menu(m) => self.menu = Some(m),
+            Msg::Dismiss => {
+                self.menu = None;
+                self.notice = "";
+            }
+            Msg::Details(id) => {
+                self.menu = None;
+                if self.selected != id {
+                    self.clear_room();
+                    self.selected = id;
+                }
+                return self.update(Msg::Show(Panel::Room));
+            }
+            Msg::TogglePeople => {
+                self.people = !self.people;
+                if self.people {
+                    return self.update(Msg::Members);
+                }
+            }
+            Msg::Find => {
+                self.find = !self.find;
+                self.query.clear();
+                if self.find {
+                    return operation::focus("query");
+                }
+            }
+            Msg::Query(q) => self.query = q,
             Msg::Tab(reverse) => {
                 return if reverse {
                     operation::focus_previous()
@@ -314,7 +376,7 @@ impl App {
             Msg::Cached(s, rooms) if s == sid => {
                 self.rooms = rooms;
                 if let Some(client) = self.client.clone() {
-                    return self.sync(client);
+                    return Task::batch([self.sync(client), self.load_faces()]);
                 }
             }
             Msg::Synced(s, (state, rooms)) if s == sid => {
@@ -331,7 +393,7 @@ impl App {
                     }
                 }
                 if let Some(client) = self.client.clone() {
-                    return self.sync(client);
+                    return Task::batch([self.sync(client), self.load_faces()]);
                 }
             }
             Msg::Logout => {
@@ -358,11 +420,13 @@ impl App {
             Msg::Filter(v) => self.filter = v,
             Msg::Section(section) => {
                 self.clear_room();
+                self.hidden = false;
                 self.section = section;
                 self.filter.clear();
             }
             Msg::Select(id) => {
                 self.clear_room();
+                self.hidden = self.narrow();
                 self.selected = id;
                 if let Some(c) = self.current() {
                     if c.invited || c.space {
@@ -371,14 +435,11 @@ impl App {
                         let g = self.generation;
                         let room = c.room.clone();
                         self.loading = true;
-                        return Task::batch([
-                            Task::perform(avatar(room.clone()), move |a| Msg::Avatar(g, a)),
-                            Task::perform(chat::open(room), move |r| Msg::Opened(g, r)),
-                        ]);
+                        return Task::perform(chat::open(room), move |r| Msg::Opened(g, r));
                     }
                 }
             }
-            Msg::Avatar(n, a) if n == g => self.avatar = a,
+            Msg::Avatar(n, url, a) if n == sid => self.store_face(url, a),
             Msg::Opened(n, r) if n == g => {
                 self.loading = false;
                 match r {
@@ -515,6 +576,7 @@ impl App {
                 }
             }
             Msg::Act(action) => {
+                self.menu = None;
                 self.picked = None;
                 if let Some(t) = self.timeline.clone() {
                     return Task::perform(chat::act(t, action), move |r| Msg::Done(g, r));
@@ -643,6 +705,10 @@ impl App {
                 }
             }
             Msg::Show(panel) => {
+                self.menu = None;
+                if self.narrow() {
+                    self.hidden = true;
+                }
                 self.pending = None;
                 self.field.clear();
                 self.secret.clear();
@@ -679,6 +745,21 @@ impl App {
                     return Task::perform(crypto::status(client), move |s| Msg::Security(sid, s));
                 }
             }
+            Msg::Back if self.menu.is_some() => self.menu = None,
+            Msg::Back if self.panel != Panel::Chat => {
+                self.panel = Panel::Chat;
+                self.secret.clear();
+                self.notice = "";
+                if self.timeline.is_none() {
+                    self.hidden = false;
+                    self.selected.clear();
+                }
+            }
+            Msg::Back if self.find => {
+                self.find = false;
+                self.query.clear();
+            }
+            Msg::Back if self.people => self.people = false,
             Msg::Back => {
                 self.panel = Panel::Chat;
                 self.secret.clear();
@@ -697,33 +778,6 @@ impl App {
 
 fn bottom() -> Task<Msg> {
     operation::snap_to_end(Id::new("history"))
-}
-
-async fn avatar(room: matrix_sdk::Room) -> Option<iced::widget::image::Handle> {
-    use matrix_sdk::media::{MediaFormat, MediaThumbnailSettings};
-    let bytes = room
-        .avatar(MediaFormat::Thumbnail(MediaThumbnailSettings::new(
-            64u32.into(),
-            64u32.into(),
-        )))
-        .await
-        .ok()??;
-    if bytes.len() > 1024 * 1024 {
-        return None;
-    }
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(1024);
-    limits.max_image_height = Some(1024);
-    reader.limits(limits);
-    let img = reader.decode().ok()?.thumbnail(64, 64).to_rgba8();
-    Some(iced::widget::image::Handle::from_rgba(
-        img.width(),
-        img.height(),
-        img.into_raw(),
-    ))
 }
 
 #[cfg(test)]

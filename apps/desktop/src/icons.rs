@@ -1,0 +1,153 @@
+//! Russy originals on a 24-unit grid. Rasterized once per glyph and ink.
+use iced::{Color, widget::image::Handle};
+use std::{cell::RefCell, collections::HashMap};
+use tiny_skia::{LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Icon {
+    Brand,
+    Chat,
+    Plus,
+    Down,
+    Hash,
+    Space,
+    Search,
+    People,
+    Settings,
+    Menu,
+    More,
+    Close,
+    Check,
+    Lock,
+    Alert,
+}
+type Glyphs = HashMap<(Icon, [u8; 4]), Handle>;
+thread_local! {static GLYPHS:RefCell<Glyphs>=RefCell::new(HashMap::new());}
+impl Icon {
+    pub fn handle(self, ink: Color) -> Handle {
+        let rgba = ink.into_rgba8();
+        GLYPHS.with_borrow_mut(|map| {
+            map.entry((self, rgba))
+                .or_insert_with(|| self.draw(rgba))
+                .clone()
+        })
+    }
+    fn draw(self, ink: [u8; 4]) -> Handle {
+        use Icon::*;
+        let mut path = PathBuilder::new();
+        macro_rules! line {($x:expr,$y:expr $(,$u:expr,$v:expr)*)=>{{
+ path.move_to($x as f32,$y as f32);$(path.line_to($u as f32,$v as f32);)*
+ }}}
+        macro_rules! ring {
+            ($x:expr,$y:expr,$r:expr) => {
+                path.push_circle($x as f32, $y as f32, $r as f32)
+            };
+        }
+        match self {
+            Brand => {
+                line!(4, 20, 4, 5);
+                path.quad_to(4., 3., 6., 3.);
+                line!(6, 3, 13, 3);
+                path.cubic_to(22., 3., 22., 14., 13., 14.);
+                line!(13, 14, 10, 14, 6, 18);
+                line!(13, 14, 20, 21);
+                line!(9, 9, 14, 9);
+            }
+            Chat => {
+                line!(8, 18, 3, 21, 3, 7);
+                path.quad_to(3., 4., 6., 4.);
+                line!(6, 4, 18, 4);
+                path.quad_to(21., 4., 21., 7.);
+                line!(21, 7, 21, 15);
+                path.quad_to(21., 18., 18., 18.);
+                line!(18, 18, 8, 18);
+                line!(8, 10, 16, 10);
+                line!(8, 13, 13, 13);
+            }
+            Plus => {
+                line!(4, 12, 20, 12);
+                line!(12, 4, 12, 20);
+            }
+            Down => line!(6, 9, 12, 15, 18, 9),
+            Hash => {
+                line!(10, 3, 6, 21);
+                line!(18, 3, 14, 21);
+                line!(5, 8, 21, 8);
+                line!(3, 16, 19, 16);
+            }
+            Space => {
+                line!(12, 3, 22, 9, 12, 15, 2, 9, 12, 3);
+                line!(2, 15, 12, 21, 22, 15);
+            }
+            Search => {
+                ring!(10, 10, 7);
+                line!(15, 15, 21, 21);
+            }
+            People => {
+                ring!(9, 8, 4);
+                line!(2, 20, 2, 19);
+                path.cubic_to(2., 12., 16., 12., 16., 19.);
+                line!(16, 19, 16, 20);
+                line!(16, 4, 17, 4);
+                path.cubic_to(22., 5., 22., 11., 17., 12.);
+                line!(18, 15, 19, 15);
+                path.quad_to(22., 16., 22., 20.);
+            }
+            Settings => {
+                ring!(12, 12, 3);
+                ring!(12, 12, 8);
+                for i in 0..8 {
+                    let (x, y) = (std::f32::consts::FRAC_PI_4 * i as f32).sin_cos();
+                    line!(12. + 8. * x, 12. + 8. * y, 12. + 10. * x, 12. + 10. * y);
+                }
+            }
+            Menu => {
+                line!(3, 4, 21, 4, 21, 20, 3, 20, 3, 4);
+                line!(9, 4, 9, 20);
+            }
+            More => {
+                for x in [5, 12, 19] {
+                    ring!(x, 12, 0.75);
+                }
+            }
+            Close => {
+                line!(5, 5, 19, 19);
+                line!(5, 19, 19, 5);
+            }
+            Check => line!(3, 12, 9, 18, 21, 6),
+            Lock => {
+                line!(5, 10, 19, 10, 19, 21, 5, 21, 5, 10);
+                line!(8, 10, 8, 7);
+                path.cubic_to(8., 1., 16., 1., 16., 7.);
+                line!(16, 7, 16, 10);
+                line!(12, 14, 12, 17);
+            }
+            Alert => {
+                line!(12, 3, 22, 21, 2, 21, 12, 3);
+                line!(12, 10, 12, 14);
+                line!(12, 17, 12, 17.2);
+            }
+        }
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(ink[0], ink[1], ink[2], ink[3]);
+        let mut pixmap = Pixmap::new(72, 72).unwrap();
+        let stroke = Stroke {
+            width: if self == Brand { 2.7 } else { 1.85 },
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..Default::default()
+        };
+        pixmap.stroke_path(
+            &path.finish().unwrap(),
+            &paint,
+            &stroke,
+            Transform::from_scale(3., 3.),
+            None,
+        );
+        let mut bytes = pixmap.take();
+        for pixel in bytes.as_chunks_mut::<4>().0 {
+            pixel[..3].copy_from_slice(&ink[..3]);
+        }
+        Handle::from_rgba(72, 72, bytes)
+    }
+}
