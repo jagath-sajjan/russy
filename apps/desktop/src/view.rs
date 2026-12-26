@@ -1,4 +1,5 @@
 mod actions;
+mod attachments;
 mod composer;
 mod selectable;
 mod timeline;

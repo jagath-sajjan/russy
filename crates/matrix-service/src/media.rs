@@ -1,9 +1,69 @@
 use crate::{auth::Outcome, chat::Timeline};
+use matrix_sdk::attachment::{AttachmentInfo, BaseFileInfo, BaseImageInfo};
 use matrix_sdk::{
     media::{MediaFormat, MediaRequestParameters},
     ruma::events::room::{MediaSource, message::MessageType},
 };
-use matrix_sdk_ui::timeline::AttachmentSource;
+use matrix_sdk_ui::timeline::{AttachmentConfig, AttachmentSource};
+use std::future::IntoFuture;
+pub const LIMIT: u64 = 20 * 1024 * 1024;
+
+#[derive(Clone)]
+pub struct Attachment {
+    pub source: MediaSource,
+    pub filename: String,
+    pub size: Option<u64>,
+    pub image: bool,
+}
+pub fn attachment(msg: &MessageType) -> Option<Attachment> {
+    let (name, size) = match msg {
+        MessageType::File(f) => (f.filename(), f.info.as_ref().and_then(|i| i.size)),
+        MessageType::Image(f) => (f.filename(), f.info.as_ref().and_then(|i| i.size)),
+        MessageType::Audio(f) => (f.filename(), f.info.as_ref().and_then(|i| i.size)),
+        MessageType::Video(f) => (f.filename(), f.info.as_ref().and_then(|i| i.size)),
+        _ => return None,
+    };
+    Some(Attachment {
+        source: source(msg)?,
+        filename: name.to_string(),
+        size: size.map(u64::from),
+        image: matches!(msg, MessageType::Image(_)),
+    })
+}
+
+pub async fn preview(client: matrix_sdk::Client, file: Attachment, full: bool) -> Outcome<Vec<u8>> {
+    use matrix_sdk::media::MediaThumbnailSettings;
+    let thumb = !full && matches!(file.source, MediaSource::Plain(_));
+    if !file.image || (!thumb && file.size.is_some_and(|n| n > LIMIT)) {
+        return Err("Image too large for preview.");
+    }
+    let mut request = MediaRequestParameters {
+        source: file.source,
+        format: if thumb {
+            MediaFormat::Thumbnail(MediaThumbnailSettings::new(640u32.into(), 420u32.into()))
+        } else {
+            MediaFormat::File
+        },
+    };
+    let media = client.media();
+    let mut response = media.get_media_content(&request, true).await;
+    if response.is_err() && thumb && file.size.is_some_and(|n| n <= LIMIT) {
+        request.format = MediaFormat::File;
+        response = media.get_media_content(&request, true).await;
+    }
+    let bytes = response.map_err(|_| "Could not load or decrypt image.")?;
+    if bytes.len() as u64 > LIMIT {
+        return Err("Image too large for preview.");
+    }
+    Ok(bytes)
+}
+
+#[derive(Clone)]
+pub enum Upload {
+    Path(PathBuf),
+    Png(Arc<Vec<u8>>),
+}
+
 use std::{path::PathBuf, sync::Arc};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -18,8 +78,9 @@ pub fn source(msg: &MessageType) -> Option<MediaSource> {
 }
 
 pub async fn upload(t: Arc<Timeline>, path: PathBuf) -> Outcome<()> {
-    crate::crypto::check(t.room()).await?;
-    const LIMIT: u64 = 20 * 1024 * 1024;
+    transfer(t, Upload::Path(path), |_| {}).await
+}
+async fn read(path: PathBuf) -> Outcome<(String, Vec<u8>)> {
     let filename = path
         .file_name()
         .and_then(|f| f.to_str())
@@ -43,13 +104,58 @@ pub async fn upload(t: Arc<Timeline>, path: PathBuf) -> Outcome<()> {
     if bytes.len() as u64 > LIMIT {
         return Err("File grew beyond 20 MiB.");
     }
-    t.send_attachment(
-        AttachmentSource::Data { bytes, filename },
-        mime::APPLICATION_OCTET_STREAM,
-        Default::default(),
-    )
-    .await
-    .map_err(|_| "Upload failed.")
+    Ok((filename, bytes))
+}
+
+fn image_type(bytes: &[u8]) -> Option<mime::Mime> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some(mime::IMAGE_PNG)
+    } else if bytes.starts_with(&[255, 216, 255]) {
+        Some(mime::IMAGE_JPEG)
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        "image/webp".parse().ok()
+    } else {
+        None
+    }
+}
+
+pub async fn transfer(t: Arc<Timeline>, input: Upload, mut report: impl FnMut(u8)) -> Outcome<()> {
+    crate::crypto::check(t.room()).await?;
+    let (filename, bytes) = match input {
+        Upload::Path(path) => read(path).await?,
+        Upload::Png(data) => ("Clipboard.png".into(), Arc::unwrap_or_clone(data)),
+    };
+    if bytes.len() as u64 > LIMIT {
+        return Err("Select a file up to 20 MiB.");
+    }
+    let size = Some((bytes.len() as u32).into());
+    let (kind, info) = if let Some(mime) = image_type(&bytes) {
+        (
+            mime,
+            AttachmentInfo::Image(BaseImageInfo {
+                size,
+                ..Default::default()
+            }),
+        )
+    } else {
+        (
+            mime::APPLICATION_OCTET_STREAM,
+            AttachmentInfo::File(BaseFileInfo { size }),
+        )
+    };
+    let config = AttachmentConfig {
+        info: Some(info),
+        ..Default::default()
+    };
+    let upload = t.send_attachment(AttachmentSource::Data { bytes, filename }, kind, config);
+    let mut progress = upload.subscribe_to_send_progress();
+    let mut sending = upload.into_future();
+    loop {
+        tokio::select! {
+        result=&mut sending=>return result.map_err(|_|"Upload failed. Check your connection and retry."),
+        Some(p)=progress.next()=>if let Some(percent)=p.current.saturating_mul(100).checked_div(p.total){report(percent.min(100) as u8);}
+        }
+    }
 }
 
 pub async fn download(t: Arc<Timeline>, source: MediaSource, path: PathBuf) -> Outcome<()> {

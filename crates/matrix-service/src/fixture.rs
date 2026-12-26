@@ -308,6 +308,10 @@ async fn encrypted_file_round_trip() {
         .expect(1)
         .mount(&server)
         .await;
+    let info = media::attachment(&content.msgtype).unwrap();
+    assert_eq!(info.size, Some(bytes.len() as u64));
+    assert_eq!(info.filename, "test.bin");
+    assert!(!info.image);
     let saved = dir.path().join("export.bin");
     media::download(t, file, saved.clone()).await.unwrap();
     assert!(tokio::fs::read(saved).await.unwrap() == bytes);

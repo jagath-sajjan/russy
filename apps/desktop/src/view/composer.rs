@@ -42,6 +42,11 @@ impl App {
                 .align_y(Center),
             );
         }
+        if let Some(f) = &self.pending_file
+            && f.room == self.selected
+        {
+            body = body.push(self.upload(f));
+        }
         if !self.typing.is_empty() {
             body = body.push(
                 text(format!("{} typing…", self.typing))
@@ -96,7 +101,12 @@ impl App {
                         },
                     );
                 }
-                text_editor::Binding::from_key_press(press)
+                match text_editor::Binding::from_key_press(press)? {
+                    text_editor::Binding::Paste => Some(text_editor::Binding::Custom(
+                        Msg::Transfer(transfer::Event::Paste),
+                    )),
+                    binding => Some(binding),
+                }
             });
         let editor = if enabled {
             editor.on_action(Msg::Draft)

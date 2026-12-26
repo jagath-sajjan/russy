@@ -191,7 +191,14 @@ impl App {
         if !l.warning.is_empty() {
             detail = detail.push(text(l.warning).color(p.warning).size(CAPTION));
         }
-        detail = detail.push(selectable::body(&d.content, &l.id));
+        if let Some(file) = &l.media {
+            if l.body != file.filename {
+                detail = detail.push(selectable::body(&d.content, &l.id));
+            }
+            detail = detail.push(self.attachment(l, file));
+        } else {
+            detail = detail.push(selectable::body(&d.content, &l.id));
+        }
         if !l.reactions.is_empty() {
             detail = detail.push(
                 container(text(&l.reactions).size(LABEL))

@@ -51,3 +51,10 @@ requires confirmation. The editor supports Enter to send, Shift+Enter to
 insert a newline and configurable Enter behavior. Drafts and edit backups are
 in-memory and scoped to room and session. Completion tracks the originating
 room even after navigation.
+
+Media uses SDK thumbnails for plain images and SDK decryption for encrypted
+sources. Workers cap input for decoding at 20 MiB and decoder allocation at
+64 MiB. Up to 20 previews are retained on a page. A viewer loads the original
+and fits it within 2560 pixels. SDK HTTP responses are still buffered before
+the byte check. arboard supplies pasted images when the native clipboard has
+no text. Pasted, picked and dropped files need a separate Upload action.

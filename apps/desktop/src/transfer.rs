@@ -1,0 +1,274 @@
+//! Media stays inside the SDK's authenticated path. Only decoded, downscaled
+//! handles cross into Iced. At most two image requests are in flight per room.
+use super::*;
+use iced::{futures::SinkExt, widget::image::Handle};
+use media::Upload;
+use std::{collections::HashMap, path::PathBuf};
+
+pub const THUMBS: usize = 20;
+#[derive(Clone)]
+pub enum Event {
+    Drop(PathBuf),
+    Chosen(u64, Upload),
+    Paste,
+    Text(u64, Option<String>),
+    Clipboard(u64, Outcome<Vec<u8>>),
+    Start,
+    Cancel,
+    Progress(u64, u8),
+    Complete(u64, Outcome<()>),
+    Preview(u64, ItemId, bool, Outcome<Handle>),
+    Open(ItemId),
+    Retry(ItemId),
+    Close,
+}
+#[derive(Default)]
+pub struct Images {
+    pub previews: HashMap<ItemId, Option<Outcome<Handle>>>,
+    pub viewer: Option<(ItemId, Option<Outcome<Handle>>)>,
+}
+pub struct Pending {
+    pub room: String,
+    pub data: Upload,
+    pub progress: Option<u8>,
+    pub error: Option<&'static str>,
+}
+impl Pending {
+    pub fn filename(&self) -> String {
+        match &self.data {
+            Upload::Path(p) => p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            Upload::Png(_) => "Clipboard.png".into(),
+        }
+    }
+}
+impl App {
+    pub(super) fn previews(&mut self) -> Task<Msg> {
+        let mut tasks = Vec::new();
+        let g = self.generation;
+        let Some(client) = self.client.clone() else {
+            return Task::none();
+        };
+        let active = self.lines[self.range()]
+            .iter()
+            .rev()
+            .filter(|l| l.media.as_ref().is_some_and(|m| m.image))
+            .take(THUMBS)
+            .collect::<Vec<_>>();
+        self.images
+            .previews
+            .retain(|id, value| value.is_none() || active.iter().any(|l| l.id == *id));
+        let available = 2usize.saturating_sub(
+            self.images
+                .previews
+                .values()
+                .filter(|v| v.is_none())
+                .count(),
+        );
+        for l in active {
+            if tasks.len() == available {
+                break;
+            }
+            if self.images.previews.contains_key(&l.id) {
+                continue;
+            }
+            if let Some(media) = &l.media {
+                let id = l.id.clone();
+                self.images.previews.insert(id.clone(), None);
+                tasks.push(load(client.clone(), media.clone(), g, id, false));
+            }
+        }
+        Task::batch(tasks)
+    }
+    pub(super) fn transfer(&mut self, e: Event) -> Task<Msg> {
+        let g = self.generation;
+        let sid = self.session;
+        match e {
+            Event::Drop(path) => return self.transfer(Event::Chosen(g, Upload::Path(path))),
+            Event::Chosen(n, data)
+                if n == g
+                    && self.panel == Panel::Chat
+                    && self.timeline.is_some()
+                    && self.rights.send =>
+            {
+                if self.pending_file.is_some() {
+                    self.notice = "Finish or clear the current attachment first.";
+                } else if self.draft.reply.is_some() || self.draft.edit.is_some() {
+                    self.notice = "Finish the reply or edit before sending a file.";
+                } else {
+                    self.pending_file = Some(Pending {
+                        room: self.selected.clone(),
+                        data,
+                        progress: None,
+                        error: None,
+                    });
+                }
+            }
+            Event::Paste => {
+                return iced::clipboard::read().map(move |s| Msg::Transfer(Event::Text(g, s)));
+            }
+            Event::Text(n, Some(s)) if n == g && !s.is_empty() => {
+                return self.compose(Msg::Insert(s));
+            }
+            Event::Text(n, _) if n == g => {
+                return Task::perform(
+                    async {
+                        tokio::task::spawn_blocking(clipboard_png)
+                            .await
+                            .unwrap_or(Err("Could not read clipboard."))
+                    },
+                    move |r| Msg::Transfer(Event::Clipboard(g, r)),
+                );
+            }
+            Event::Clipboard(n, r) if n == g => match r {
+                Ok(data) => return self.transfer(Event::Chosen(g, Upload::Png(Arc::new(data)))),
+                Err(e) => self.notice = e,
+            },
+            Event::Cancel
+                if self
+                    .pending_file
+                    .as_ref()
+                    .is_some_and(|f| f.progress.is_none()) =>
+            {
+                self.pending_file = None
+            }
+            Event::Start if self.rights.send => {
+                if let (Some(t), Some(f)) = (self.timeline.clone(), self.pending_file.as_mut())
+                    && f.room == self.selected
+                    && f.progress.is_none()
+                {
+                    f.progress = Some(0);
+                    f.error = None;
+                    let data = f.data.clone();
+                    return Task::run(
+                        iced::stream::channel(8, async move |mut out| {
+                            let mut previous = 0;
+                            let r = media::transfer(t, data, |percent| {
+                                if previous != percent {
+                                    let _ = out.try_send(Event::Progress(sid, percent));
+                                    previous = percent;
+                                }
+                            })
+                            .await;
+                            let _ = out.send(Event::Complete(sid, r)).await;
+                        }),
+                        Msg::Transfer,
+                    );
+                }
+            }
+            Event::Progress(s, p) if s == sid => {
+                if let Some(f) = &mut self.pending_file {
+                    f.progress = Some(p);
+                }
+            }
+            Event::Complete(s, r) if s == sid => {
+                if let Err(e) = r {
+                    self.notice = e;
+                    if let Some(f) = &mut self.pending_file {
+                        f.progress = None;
+                        f.error = Some(e);
+                    }
+                } else {
+                    self.pending_file = None;
+                    self.notice = "Attachment sent.";
+                }
+            }
+            Event::Preview(n, id, full, r) if n == g => {
+                if full {
+                    if let Some((target, image)) = &mut self.images.viewer
+                        && *target == id
+                    {
+                        *image = Some(r);
+                    }
+                } else {
+                    self.images.previews.insert(id, Some(r));
+                    return self.previews();
+                }
+            }
+            Event::Open(id) => {
+                if let Some(file) = self
+                    .lines
+                    .iter()
+                    .find(|l| l.id == id)
+                    .and_then(|l| l.media.clone())
+                    && let Some(client) = self.client.clone()
+                {
+                    self.images.viewer = Some((id.clone(), None));
+                    return load(client, file, g, id, true);
+                }
+            }
+            Event::Retry(id) => {
+                self.images.previews.remove(&id);
+                return self.previews();
+            }
+            Event::Close => self.images.viewer = None,
+            _ => {}
+        }
+        Task::none()
+    }
+}
+
+fn load(client: Client, file: media::Attachment, g: u64, id: ItemId, full: bool) -> Task<Msg> {
+    Task::perform(
+        async move {
+            let bytes = media::preview(client, file, full).await?;
+            tokio::task::spawn_blocking(move || decode(&bytes, full))
+                .await
+                .map_err(|_| "Preview unavailable.")?
+        },
+        move |r| Msg::Transfer(Event::Preview(g, id.clone(), full, r)),
+    )
+}
+fn decode(bytes: &[u8], full: bool) -> Outcome<Handle> {
+    let err = "Unsupported or oversized image.";
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|_| err)?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    let image = reader.decode().map_err(|_| err)?;
+    let (w, h) = if full { (2560, 2560) } else { (640, 420) };
+    let rgba = if image.width() > w || image.height() > h {
+        image.thumbnail(w, h).into_rgba8()
+    } else {
+        image.into_rgba8()
+    };
+    Ok(Handle::from_rgba(
+        rgba.width(),
+        rgba.height(),
+        rgba.into_raw(),
+    ))
+}
+fn clipboard_png() -> Outcome<Vec<u8>> {
+    let err = "No supported clipboard image.";
+    let data = arboard::Clipboard::new()
+        .and_then(|mut c| c.get_image())
+        .map_err(|_| err)?;
+    if data.width > 8192 || data.height > 8192 || data.bytes.len() > 64 * 1024 * 1024 {
+        return Err("Clipboard image too large.");
+    }
+    let mut bytes = Vec::new();
+    image::ImageEncoder::write_image(
+        image::codecs::png::PngEncoder::new(&mut bytes),
+        &data.bytes,
+        data.width as u32,
+        data.height as u32,
+        image::ExtendedColorType::Rgba8,
+    )
+    .map_err(|_| err)?;
+    if bytes.len() as u64 > media::LIMIT {
+        return Err("Image exceeds 20 MiB.");
+    }
+    Ok(bytes)
+}
+
+#[test]
+fn rejects_invalid_preview() {
+    assert!(decode(b"not an image", false).is_err());
+}

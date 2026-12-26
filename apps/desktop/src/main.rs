@@ -1,4 +1,5 @@
 mod compose;
+mod transfer;
 use compose::{Draft, Intent};
 mod avatars;
 mod design;
@@ -30,6 +31,12 @@ fn main() -> iced::Result {
         .theme(|s: &App| design::theme(s.appearance.resolve(s.system)))
         .subscription(|_| {
             iced::Subscription::batch([
+                iced::window::events().filter_map(|(_, event)| match event {
+                    iced::window::Event::FileDropped(path) => {
+                        Some(Msg::Transfer(transfer::Event::Drop(path)))
+                    }
+                    _ => None,
+                }),
                 iced::window::resize_events().map(|(_, s)| Msg::Resize(s)),
                 iced::system::theme_changes().map(Msg::System),
                 iced::keyboard::listen().filter_map(|event| match event {
@@ -130,6 +137,7 @@ enum Msg {
 
     Done(u64, Outcome<()>),
     Attach,
+    Transfer(transfer::Event),
     Save,
     Show(Panel),
     Back,
@@ -183,6 +191,8 @@ struct App {
     timeline: Option<Arc<Timeline>>,
     lines: Vec<Line>,
     history: history::History,
+    images: transfer::Images,
+    pending_file: Option<transfer::Pending>,
     watch: Option<iced::task::Handle>,
     poll: Option<iced::task::Handle>,
     typing: String,
@@ -240,6 +250,14 @@ impl App {
         self.selected.clear();
         self.lines.clear();
         self.history = Default::default();
+        self.images = Default::default();
+        if self
+            .pending_file
+            .as_ref()
+            .is_some_and(|f| f.progress.is_none())
+        {
+            self.pending_file = None;
+        }
 
         self.secret.clear();
         self.typing.clear();
@@ -273,6 +291,18 @@ impl App {
     }
 
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        let media = matches!(
+            msg,
+            Msg::Lines(..) | Msg::More | Msg::Jump(_) | Msg::Latest | Msg::History(..) | Msg::Newer
+        );
+        let task = self.dispatch(msg);
+        if media {
+            Task::batch([task, self.previews()])
+        } else {
+            task
+        }
+    }
+    fn dispatch(&mut self, msg: Msg) -> Task<Msg> {
         let g = self.generation;
         let sid = self.session;
         match msg {
@@ -564,22 +594,24 @@ impl App {
                     );
                 }
             }
+            Msg::Transfer(e) => return self.transfer(e),
             Msg::Attach => {
-                if let Some(t) = self.timeline.clone() {
-                    return Task::perform(
-                        async move {
-                            if let Some(f) = rfd::AsyncFileDialog::new()
-                                .set_title("Send file to this room (up to 20 MiB)")
-                                .pick_file()
-                                .await
-                            {
-                                media::upload(t, f.path().to_owned()).await?;
-                            }
-                            Ok(())
-                        },
-                        move |r| Msg::Done(g, r),
-                    );
-                }
+                return Task::perform(
+                    async {
+                        rfd::AsyncFileDialog::new()
+                            .set_title("Choose a file up to 20 MiB")
+                            .pick_file()
+                            .await
+                    },
+                    move |file| {
+                        file.map_or(Msg::TypingSent, |f| {
+                            Msg::Transfer(transfer::Event::Chosen(
+                                g,
+                                media::Upload::Path(f.path().to_owned()),
+                            ))
+                        })
+                    },
+                );
             }
             Msg::Save => {
                 if let (Some(t), Some(src)) = (
@@ -593,7 +625,7 @@ impl App {
                                 .save_file()
                                 .await
                             {
-                                media::download(t, src, f.path().to_owned()).await?;
+                                media::download(t, src.source, f.path().to_owned()).await?;
                             }
                             Ok(())
                         },
@@ -713,6 +745,7 @@ impl App {
                     return Task::perform(crypto::status(client), move |s| Msg::Security(sid, s));
                 }
             }
+            Msg::Back if self.images.viewer.is_some() => self.images.viewer = None,
             Msg::Back if self.menu.is_some() => self.menu = None,
             Msg::Back if self.panel != Panel::Chat => {
                 self.panel = Panel::Chat;

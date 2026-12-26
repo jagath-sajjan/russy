@@ -57,6 +57,9 @@ impl App {
         if let Some(menu) = &self.menu {
             screen = screen.push(self.dialog(self.menu_view(menu)));
         }
+        if let Some((id, preview)) = &self.images.viewer {
+            screen = screen.push(self.viewer(id, preview));
+        }
         screen.into()
     }
     pub(super) fn dialog<'a>(&self, body: View<'a>) -> View<'a> {

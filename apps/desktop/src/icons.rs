@@ -30,6 +30,8 @@ pub enum Icon {
     Link,
     Clip,
     Send,
+    File,
+    Photo,
 }
 type Glyphs = HashMap<(Icon, [u8; 4]), Handle>;
 thread_local! {static GLYPHS:RefCell<Glyphs>=RefCell::new(HashMap::new());}
@@ -114,6 +116,15 @@ impl Icon {
             Send => {
                 line!(3, 4, 22, 12, 3, 20, 6, 12, 3, 4);
                 line!(6, 12, 15, 12);
+            }
+            File => {
+                line!(5, 2, 14, 2, 20, 8, 20, 22, 5, 22, 5, 2);
+                line!(14, 2, 14, 8, 20, 8);
+            }
+            Photo => {
+                line!(3, 4, 21, 4, 21, 20, 3, 20, 3, 4);
+                ring!(8, 9, 1.5);
+                line!(3, 18, 8, 13, 11, 16, 16, 11, 21, 16);
             }
             Brand => {
                 line!(4, 20, 4, 5);
