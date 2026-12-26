@@ -21,22 +21,27 @@ fn indicator(n: u64, mentions: u64, p: &Tokens) -> View<'static> {
 impl App {
     pub(super) fn rail(&self) -> View<'_> {
         let p = self.colors();
+        let by_id: std::collections::HashMap<_, _> =
+            self.rooms.iter().map(|c| (c.id.as_str(), c)).collect();
         let item = |icon: View<'static>, section: Section, label: &str| {
             let active = section == self.section;
-            let parent = self
-                .rooms
-                .iter()
-                .find(|r| matches!(&section,Section::Space(id) if id==&r.id));
-            let (n, mentions) = self
-                .rooms
-                .iter()
-                .filter(|r| {
-                    !r.space
-                        && section.includes(r.direct, &r.id, parent.map_or(&[], |s| &s.children))
-                })
-                .fold((0u64, 0u64), |(a, b), c| {
-                    (a.saturating_add(c.unread), b.saturating_add(c.mentions))
-                });
+            let add = |(a, b): (u64, u64), c: &Channel| {
+                (a.saturating_add(c.unread), b.saturating_add(c.mentions))
+            };
+            let (n, mentions) = if let Section::Space(id) = &section {
+                by_id
+                    .get(id.as_str())
+                    .into_iter()
+                    .flat_map(|r| r.children.iter())
+                    .filter_map(|id| by_id.get(id.as_str()).copied())
+                    .filter(|c| !c.space)
+                    .fold((0, 0), add)
+            } else {
+                self.rooms
+                    .iter()
+                    .filter(|r| !r.space && (section == Section::Home || r.direct))
+                    .fold((0, 0), add)
+            };
             let mark = if active {
                 p.accent
             } else if n > 0 {
@@ -296,13 +301,19 @@ impl App {
         .into()
     }
     pub(crate) fn filtered(&self) -> impl Iterator<Item = &Channel> {
-        let parent = self.parent();
+        let children = self
+            .parent()
+            .map(|r| r.children.iter().collect::<std::collections::HashSet<_>>());
         let query = self.filter.to_lowercase();
         self.rooms.iter().filter(move |c| {
-            (!c.space || c.invited || parent.is_some())
-                && self
-                    .section
-                    .includes(c.direct, &c.id, parent.map_or(&[], |r| &r.children))
+            (!c.space || c.invited || children.is_some())
+                && (match &self.section {
+                    Section::Space(id) => {
+                        &c.id != id && children.as_ref().is_some_and(|set| set.contains(&c.id))
+                    }
+                    Section::Direct => c.direct,
+                    Section::Home => true,
+                })
                 && (query.is_empty() || c.name.to_lowercase().contains(&query))
         })
     }

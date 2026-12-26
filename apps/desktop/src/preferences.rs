@@ -1,5 +1,5 @@
 //! Global preferences only. Never serialize the application or drafts.
-use crate::design::Appearance;
+use super::design::Appearance;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

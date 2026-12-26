@@ -119,30 +119,33 @@ pub async fn open(room: Room) -> Outcome<Arc<Timeline>> {
 
 /// Observe SDK updates, including local echoes and decryption retries.
 pub async fn watch(timeline: Arc<Timeline>) -> impl Stream<Item = Vec<Line>> + use<> {
-    let (_, changes) = timeline.subscribe().await;
-    futures_util::stream::once(async {})
-        .chain(changes.map(|_| ()))
-        .then(move |_| {
-            let timeline = timeline.clone();
-            async move {
-                let mut lines: Vec<Line> = vec![];
-                for item in timeline.items().await.iter().rev() {
-                    if let Some(message) = item.as_event().and_then(line) {
-                        lines.push(message);
-                        if lines.len() == 500 {
-                            break;
-                        }
-                    } else if matches!(
-                        item.as_virtual(),
-                        Some(matrix_sdk_ui::timeline::VirtualTimelineItem::ReadMarker)
-                    ) && let Some(next) = lines.last_mut()
-                    {
-                        next.unread_start = true;
-                    }
-                }
-                lines.reverse();
-                lines
+    // Apply the SDK's ordered vector diffs to its initial snapshot. Drain
+    // already-ready batches together, without waiting for another event.
+    let (mut items, changes) = timeline.subscribe().await;
+    futures_util::stream::once(async { Vec::new() })
+        .chain(changes.ready_chunks(16))
+        .map(move |batches| {
+            let _keep_alive = &timeline;
+            for change in batches.into_iter().flatten() {
+                change.apply(&mut items);
             }
+            let mut lines = Vec::with_capacity(items.len().min(500));
+            for item in items.iter().rev() {
+                if let Some(message) = item.as_event().and_then(line) {
+                    lines.push(message);
+                    if lines.len() == 500 {
+                        break;
+                    }
+                } else if matches!(
+                    item.as_virtual(),
+                    Some(matrix_sdk_ui::timeline::VirtualTimelineItem::ReadMarker)
+                ) && let Some(next) = lines.last_mut()
+                {
+                    next.unread_start = true;
+                }
+            }
+            lines.reverse();
+            lines
         })
 }
 

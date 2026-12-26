@@ -75,7 +75,12 @@ impl App {
             ] {
                 body = body.push(row![
                     text(label).width(Fill),
-                    text(value).color(p.secondary)
+                    text(if value.is_empty() {
+                        "Checking…"
+                    } else {
+                        value
+                    })
+                    .color(p.secondary)
                 ]);
             }
             body=body.push(minor("Review devices",Msg::Settings(Page::Devices))).push(divider())
@@ -86,7 +91,7 @@ impl App {
         }
         body.into()
     }
-    pub(super) fn comparison<'a>(&self, check: &'a crate::security::Comparison) -> View<'a> {
+    pub(super) fn comparison<'a>(&self, check: &'a super::super::security::Comparison) -> View<'a> {
         let mut content = column![title("Verify device"), text(&check.id).size(LABEL)].spacing(MD);
         if check.decision.is_none() {
             content = content.push(text("Waiting for confirmation on the other device…"));

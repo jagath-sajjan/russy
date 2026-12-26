@@ -153,22 +153,31 @@ impl App {
                     let edit = self.draft.edit.clone();
                     let reply = self.draft.reply.clone();
                     let room = self.selected.clone();
-                    return Task::perform(
+                    let typing = t.room().clone();
+                    let send = Task::perform(
                         async move {
-                            let result = if let Some(id) = edit {
-                                chat::act(t.clone(), Action::Edit(id, body)).await
+                            if let Some(id) = edit {
+                                chat::act(t, Action::Edit(id, body)).await
                             } else if let Some(id) = reply {
-                                chat::act(t.clone(), Action::Reply(id, body)).await
+                                chat::act(t, Action::Reply(id, body)).await
                             } else {
-                                chat::send(t.clone(), body).await
-                            };
-                            if result.is_ok() {
-                                let _ = t.room().typing_notice(false).await;
+                                chat::send(t, body).await
                             }
-                            result
                         },
                         move |r| Msg::Sent(sid, room.clone(), r),
                     );
+                    if self.prefs.no_typing {
+                        return send;
+                    }
+                    return Task::batch([
+                        send,
+                        Task::perform(
+                            async move {
+                                let _ = typing.typing_notice(false).await;
+                            },
+                            |_| Msg::TypingSent,
+                        ),
+                    ]);
                 }
             }
             Msg::Sent(s, room, result) if s == sid => {

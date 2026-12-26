@@ -83,3 +83,10 @@ buttons. Space and Enter activate focused controls. Modal backgrounds block
 input and focus traversal. Command or Ctrl with K opens room search, F opens
 message search and comma opens settings. Alt+Up and Alt+Down step through
 messages. Screen reader coverage still requires platform testing.
+
+Timeline observation now uses the SDK subscription snapshot and ordered diffs,
+coalescing up to 16 ready batches without a timer. The view builds tools for
+hovered or selected events and uses native paragraphs for visible glyphs. The
+first screenshot pass caught missing glyphs in some editor-only message rows.
+System time zone discovery runs on a worker. A separate capture example opens
+a real Iced window with a loopback SDK client for visual regression checks.

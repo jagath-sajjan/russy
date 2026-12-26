@@ -109,8 +109,8 @@ impl App {
                 .padding(XL),
         )
         .padding(MD)
-        .center(Fill);
-        let page = list(content).height(Fill);
+        .center_x(Fill);
+        let page = container(list(content)).center(Fill);
         if let Some(menu) = &self.menu {
             stack![
                 access::background(page, true),

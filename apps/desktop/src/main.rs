@@ -149,6 +149,8 @@ enum Msg {
     History(u64, Outcome<bool>),
     Latest,
     Pick(ItemId),
+    Hover(ItemId, bool),
+    Zone(jiff::tz::TimeZone),
     Scrolled(f32),
     Jump(ItemId),
     Newer,
@@ -238,6 +240,7 @@ struct App {
     timeline: Option<Arc<Timeline>>,
     lines: Vec<Line>,
     history: history::History,
+    zone: Option<jiff::tz::TimeZone>,
     images: transfer::Images,
     pending_file: Option<transfer::Pending>,
     watch: Option<iced::task::Handle>,
@@ -269,6 +272,14 @@ impl App {
                     .and_then(iced::window::size)
                     .map(Msg::Resize),
                 Task::perform(preferences::load(), Msg::Preferences),
+                Task::perform(
+                    async {
+                        tokio::task::spawn_blocking(jiff::tz::TimeZone::system)
+                            .await
+                            .unwrap_or(jiff::tz::TimeZone::UTC)
+                    },
+                    Msg::Zone,
+                ),
             ]),
         )
     }
@@ -277,6 +288,7 @@ impl App {
         *self = Self {
             width: self.width,
             prefs: self.prefs,
+            zone: self.zone.clone(),
             saving: self.saving,
             save_again: self.save_again,
             system: self.system,
@@ -420,6 +432,9 @@ impl App {
             }
             Msg::Step(delta) if self.panel == Panel::Chat => return self.step(delta),
             Msg::Resize(size) => {
+                if self.narrow() && size.width >= design::NARROW {
+                    self.hidden = false;
+                }
                 if size.width < design::NARROW && !self.narrow() {
                     self.hidden = !self.selected.is_empty() || self.panel != Panel::Chat;
                 }
@@ -699,6 +714,7 @@ impl App {
             }
             Msg::Newer => {
                 self.back = self.back.saturating_sub(50);
+                self.history.away = true;
                 self.prepare_page();
                 return operation::snap_to_end("history");
             }
@@ -745,6 +761,18 @@ impl App {
                 self.history.new = 0;
                 self.prepare_page();
                 return bottom();
+            }
+            Msg::Zone(zone) => {
+                self.zone = Some(zone);
+                self.history.visible.clear();
+                self.prepare_page();
+            }
+            Msg::Hover(id, enter) => {
+                if enter {
+                    self.history.hover = Some(id)
+                } else if self.history.hover.as_ref() == Some(&id) {
+                    self.history.hover = None;
+                }
             }
             Msg::Pick(id) => self.picked = Some(id),
             Msg::Act(action) => {
@@ -992,7 +1020,7 @@ impl App {
                 self.notice = "";
                 if self.timeline.is_none() {
                     self.hidden = false;
-                    self.selected.clear();
+                    self.clear_room();
                 }
             }
             Msg::Back if self.draft.reply.is_some() || self.draft.edit.is_some() => {

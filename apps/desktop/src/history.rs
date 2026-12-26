@@ -6,6 +6,7 @@ use std::collections::HashMap;
 pub struct History {
     pub visible: HashMap<ItemId, Display>,
     pub index: HashMap<String, usize>,
+    pub hover: Option<ItemId>,
     pub away: bool,
     pub new: usize,
 }
@@ -18,10 +19,10 @@ pub struct Display {
     timestamp: u64,
 }
 impl Display {
-    fn new(line: &Line) -> Self {
+    fn new(line: &Line, zone: &jiff::tz::TimeZone) -> Self {
         let time = jiff::Timestamp::from_millisecond(line.time as i64)
             .ok()
-            .map(|t| t.to_zoned_datetime(jiff::tz::TimeZone::system()));
+            .map(|t| t.to_zoned_datetime(zone.clone()));
         let format = |fmt: &str| {
             time.as_ref()
                 .map(|t| t.strftime(fmt).to_string())
@@ -76,7 +77,9 @@ impl App {
             let display = old
                 .remove(&line.id)
                 .filter(|d| d.body == line.body && d.timestamp == line.time)
-                .unwrap_or_else(|| Display::new(line));
+                .unwrap_or_else(|| {
+                    Display::new(line, self.zone.as_ref().unwrap_or(&jiff::tz::TimeZone::UTC))
+                });
             self.history.visible.insert(line.id.clone(), display);
         }
     }

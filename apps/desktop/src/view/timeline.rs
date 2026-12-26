@@ -188,6 +188,8 @@ impl App {
                 );
             }
         }
+        let active = self.picked.as_ref() == Some(&l.id);
+        let interactive = active || self.history.hover.as_ref() == Some(&l.id);
         if let Some(w) = l.warning {
             let color = if w.serious { p.error } else { p.warning };
             detail = detail.push(tip(
@@ -210,11 +212,11 @@ impl App {
             detail = detail.push(self.locked(l));
         } else if let Some(file) = &l.media {
             if l.body != file.filename {
-                detail = detail.push(selectable::body(&d.content, &l.id));
+                detail = detail.push(selectable::body(d, &l.id, interactive));
             }
             detail = detail.push(self.attachment(l, file));
         } else {
-            detail = detail.push(selectable::body(&d.content, &l.id));
+            detail = detail.push(selectable::body(d, &l.id, interactive));
         }
         if !l.reactions.is_empty() {
             detail = detail.push(
@@ -249,7 +251,7 @@ impl App {
                 },
             ));
         }
-        let active = self.picked.as_ref() == Some(&l.id);
+
         let padding = if grouped {
             2.
         } else if self.prefs.compact {
@@ -281,17 +283,21 @@ impl App {
                     RADIUS,
                 )
             });
-        let base = mouse_area(region)
-            .on_press(Msg::Pick(l.id.clone()))
-            .on_right_press(Msg::For(l.id.clone(), Intent::Menu));
-        let tools = container(self.tools(l, false))
-            .height(Fill)
-            .width(Fill)
-            .style(move |_| surface(p.accent.scale_alpha(0.035), RADIUS));
-        if active {
-            stack![base, tools].into()
-        } else {
-            hover(base, tools)
+        let mut layer = stack![
+            mouse_area(region)
+                .on_press(Msg::Pick(l.id.clone()))
+                .on_right_press(Msg::For(l.id.clone(), Intent::Menu))
+        ];
+        if interactive {
+            let tools = container(self.tools(l, false))
+                .height(Fill)
+                .width(Fill)
+                .style(move |_| surface(p.accent.scale_alpha(0.035), RADIUS));
+            layer = layer.push(tools);
         }
+        mouse_area(layer)
+            .on_enter(Msg::Hover(l.id.clone(), true))
+            .on_exit(Msg::Hover(l.id.clone(), false))
+            .into()
     }
 }

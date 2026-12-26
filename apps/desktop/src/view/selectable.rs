@@ -78,7 +78,18 @@ impl Widget<Msg, Theme, Renderer> for ReadOnly<'_> {
             .draw(tree, renderer, theme, style, layout, cursor, viewport);
     }
 }
-pub fn body<'a>(content: &'a text_editor::Content, id: &'a ItemId) -> View<'a> {
+pub fn body<'a>(d: &'a history::Display, id: &'a ItemId, interactive: bool) -> View<'a> {
+    // A platform text paragraph remains the source of visible glyphs. The
+    // transparent editor supplies hit testing and paints only the selection.
+    let paragraph = text(&d.body)
+        .font(SANS)
+        .size(BODY)
+        .width(Fill)
+        .wrapping(text::Wrapping::WordOrGlyph);
+    if !interactive {
+        return paragraph.into();
+    }
+    let content = &d.content;
     let editor = text_editor(content)
         .height(iced::Shrink)
         .padding(0)
@@ -99,9 +110,9 @@ pub fn body<'a>(content: &'a text_editor::Content, id: &'a ItemId) -> View<'a> {
                 background: iced::Color::TRANSPARENT.into(),
                 border: Default::default(),
                 placeholder: p.muted,
-                value: p.text,
+                value: iced::Color::TRANSPARENT,
                 selection: p.accent.scale_alpha(0.38),
             }
         });
-    Element::new(ReadOnly(editor.into()))
+    stack![paragraph, Element::new(ReadOnly(editor.into()))].into()
 }
