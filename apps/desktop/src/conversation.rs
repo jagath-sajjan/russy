@@ -5,12 +5,16 @@ impl App {
         let g = self.generation;
         let sid = self.session;
         match msg {
-            Msg::Filter(v) => self.filter = v,
+            Msg::Filter(v) => {
+                self.filter = v;
+                return self.load_faces();
+            }
             Msg::Section(section) => {
                 self.clear_room();
                 self.hidden = false;
                 self.section = section;
                 self.filter.clear();
+                return self.load_faces();
             }
             Msg::Select(id) => {
                 self.clear_room();
@@ -34,7 +38,7 @@ impl App {
                     }
                 }
             }
-            Msg::Avatar(n, url, a) if n == sid => self.store_face(url, a),
+            Msg::Avatar(n, url, a) if n == sid => return self.store_face(url, a),
             Msg::Opened(n, r) if n == g => {
                 self.loading = false;
                 match r {

@@ -24,8 +24,20 @@ pub enum Event {
 }
 #[derive(Default)]
 pub struct Images {
+    fetching: HashMap<ItemId, iced::task::Handle>,
+    full: Option<iced::task::Handle>,
     pub previews: HashMap<ItemId, Option<Outcome<Handle>>>,
     pub viewer: Option<(ItemId, Option<Outcome<Handle>>)>,
+}
+impl Images {
+    pub fn clear_previews(&mut self) {
+        self.previews.clear();
+        self.fetching.clear();
+    }
+    pub fn close(&mut self) {
+        self.viewer = None;
+        self.full = None;
+    }
 }
 pub struct Pending {
     pub room: String,
@@ -48,7 +60,7 @@ impl Pending {
 impl App {
     pub(super) fn previews(&mut self) -> Task<Msg> {
         if self.prefs.no_images {
-            self.images.previews.clear();
+            self.images.clear_previews();
             return Task::none();
         }
         let mut tasks = Vec::new();
@@ -64,14 +76,11 @@ impl App {
             .collect::<Vec<_>>();
         self.images
             .previews
-            .retain(|id, value| value.is_none() || active.iter().any(|l| l.id == *id));
-        let available = 2usize.saturating_sub(
-            self.images
-                .previews
-                .values()
-                .filter(|v| v.is_none())
-                .count(),
-        );
+            .retain(|id, _| active.iter().any(|l| l.id == *id));
+        self.images
+            .fetching
+            .retain(|id, _| self.images.previews.contains_key(id));
+        let available = 2usize.saturating_sub(self.images.fetching.len());
         for l in active {
             if tasks.len() == available {
                 break;
@@ -82,7 +91,10 @@ impl App {
             if let Some(media) = &l.media {
                 let id = l.id.clone();
                 self.images.previews.insert(id.clone(), None);
-                tasks.push(load(client.clone(), media.clone(), g, id, false));
+                let (task, handle) =
+                    load(client.clone(), media.clone(), g, id.clone(), false).abortable();
+                self.images.fetching.insert(id, handle.abort_on_drop());
+                tasks.push(task);
             }
         }
         Task::batch(tasks)
@@ -186,8 +198,9 @@ impl App {
                         && *target == id
                     {
                         *image = Some(r);
+                        self.images.full = None;
                     }
-                } else {
+                } else if self.images.fetching.remove(&id).is_some() {
                     self.images.previews.insert(id, Some(r));
                     return self.previews();
                 }
@@ -201,14 +214,16 @@ impl App {
                     && let Some(client) = self.client.clone()
                 {
                     self.images.viewer = Some((id.clone(), None));
-                    return load(client, file, g, id, true);
+                    let (task, handle) = load(client, file, g, id, true).abortable();
+                    self.images.full = Some(handle.abort_on_drop());
+                    return task;
                 }
             }
             Event::Retry(id) => {
                 self.images.previews.remove(&id);
                 return self.previews();
             }
-            Event::Close => self.images.viewer = None,
+            Event::Close => self.images.close(),
             _ => {}
         }
         Task::none()
@@ -275,4 +290,26 @@ fn clipboard_png() -> Outcome<Vec<u8>> {
 #[test]
 fn rejects_invalid_preview() {
     assert!(decode(b"not an image", false).is_err());
+}
+
+#[test]
+fn failed_upload_stays_bound_to_the_original_room() {
+    let mut app = App {
+        selected: "first".into(),
+        pending_file: Some(Pending {
+            room: "first".into(),
+            data: Upload::Path("test.png".into()),
+            progress: Some(40),
+            error: None,
+        }),
+        ..Default::default()
+    };
+    let _ = app.update(Msg::Select("second".into()));
+    let _ = app.transfer(Event::Complete(0, Err("transfer failed")));
+    let _ = app.update(Msg::Select("first".into()));
+    let file = app.pending_file.as_ref().unwrap();
+    assert_eq!(file.room, "first");
+    assert!(file.progress.is_none() && file.error.is_some());
+    let _ = app.transfer(Event::Cancel);
+    assert!(app.pending_file.is_none());
 }

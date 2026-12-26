@@ -60,11 +60,10 @@ impl App {
             .collect();
         self.lines = lines;
         self.prepare_page();
-        let faces = self.load_faces();
         if was_empty || !pinned {
-            Task::batch([bottom(), faces])
+            bottom()
         } else {
-            faces
+            Task::none()
         }
     }
     pub(super) fn range(&self) -> std::ops::Range<usize> {

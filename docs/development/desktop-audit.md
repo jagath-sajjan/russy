@@ -97,3 +97,11 @@ and topic edits separate inputs. Session, conversation, membership, directory
 and security events have dedicated handlers. Cached capabilities refresh on
 successful sync. Regression tests exercise a send completing after a room
 switch, changes to zoom, keyboard selection and modal isolation.
+
+The avatar queue now prioritizes the current page and filtered results, caps
+the cache at 192 entries and permits four in-flight requests per session.
+Changing pages drops unused preview tasks. Closing the viewer drops its load.
+Loopback tests check avatar thumbnail reuse and SDK decryption of a PNG from
+a cold media cache. Opening the full encrypted image reuses the SDK response.
+One pending or failed attachment stays tied to its original room until sent,
+discarded or signed out. Other rooms can show progress and navigate back.

@@ -135,6 +135,33 @@ impl App {
     }
     pub(super) fn upload(&self, file: &transfer::Pending) -> View<'_> {
         let p = self.colors();
+        let discard = action(
+            Icon::Close,
+            "Discard attachment",
+            Msg::Transfer(Event::Cancel),
+            p,
+        );
+        if file.room != self.selected {
+            let destination = self.rooms.iter().find(|r| r.id == file.room);
+            let room = destination.map_or_else(|| "another room".into(), |r| short(&r.name, 20));
+            let label = if let Some(percent) = file.progress {
+                format!("Uploading to {room} · {percent}%")
+            } else if file.error.is_some() {
+                format!("Upload failed in {room}")
+            } else {
+                format!("Attachment pending in {room}")
+            };
+            let mut row = row![text(label).size(CAPTION).color(p.secondary).width(Fill)]
+                .spacing(SM)
+                .align_y(Center);
+            if destination.is_some() {
+                row = row.push(minor("Open room", Msg::Select(file.room.clone())));
+            }
+            if file.progress.is_none() {
+                row = row.push(discard);
+            }
+            return row.into();
+        }
         let name = short(&file.filename(), 38);
         let status = if let Some(percent) = file.progress {
             format!("Uploading {name} · {percent}%")
@@ -151,21 +178,17 @@ impl App {
                     .girth(5),
             );
         } else {
-            line = line
-                .push(minor(
+            if self.rights.send {
+                line = line.push(minor(
                     if file.error.is_some() {
                         "Retry"
                     } else {
                         "Upload"
                     },
                     Msg::Transfer(Event::Start),
-                ))
-                .push(action(
-                    Icon::Close,
-                    "Discard attachment",
-                    Msg::Transfer(Event::Cancel),
-                    p,
                 ));
+            }
+            line = line.push(discard);
         }
         line.into()
     }

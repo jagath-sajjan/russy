@@ -43,9 +43,7 @@ impl App {
             }
             body = body.push(context);
         }
-        if let Some(f) = &self.pending_file
-            && f.room == self.selected
-        {
+        if let Some(f) = &self.pending_file {
             body = body.push(self.upload(f));
         }
         if !self.typing.is_empty() {
@@ -127,7 +125,11 @@ impl App {
             editor
         };
         let mut composer = row![].spacing(XS).align_y(Center).padding(SM);
-        if enabled && self.draft.edit.is_none() && self.draft.reply.is_none() {
+        if enabled
+            && self.pending_file.is_none()
+            && self.draft.edit.is_none()
+            && self.draft.reply.is_none()
+        {
             composer = composer.push(action(Icon::Clip, "Attach a file", Msg::Attach, p));
         }
         composer = composer.push(editor);

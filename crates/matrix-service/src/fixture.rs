@@ -260,9 +260,24 @@ async fn encrypted_send_does_not_fall_back_to_plaintext() {
 
 #[tokio::test]
 async fn encrypted_file_round_trip() {
+    attachment_round_trip("test.bin", &uuid::Uuid::new_v4().into_bytes(), false).await;
+}
+
+#[tokio::test]
+async fn encrypted_image_preview_round_trip() {
+    // One pixel PNG. Exercise the SDK media path without a UI decoder dependency.
+    const PNG: &[u8] = &[
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 4,
+        0, 0, 0, 181, 28, 12, 2, 0, 0, 0, 11, 73, 68, 65, 84, 120, 218, 99, 100, 248, 15, 0, 1, 5,
+        1, 1, 39, 24, 227, 102, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    attachment_round_trip("pixel.png", PNG, true).await;
+}
+
+async fn attachment_round_trip(name: &str, bytes: &[u8], image: bool) {
     use crate::media;
     use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
-    let (server, _client, t) = encrypted_room().await;
+    let (server, client, t) = encrypted_room().await;
     Mock::given(path_regex(".*/config"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"m.upload.size":5242880})))
         .mount(&server)
@@ -276,8 +291,7 @@ async fn encrypted_file_round_trip() {
         .mount(&server)
         .await;
     let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("test.bin");
-    let bytes = uuid::Uuid::new_v4().into_bytes();
+    let source = dir.path().join(name);
     tokio::fs::write(&source, bytes).await.unwrap();
     media::upload(t.clone(), source).await.unwrap();
 
@@ -310,8 +324,27 @@ async fn encrypted_file_round_trip() {
         .await;
     let info = media::attachment(&content.msgtype).unwrap();
     assert_eq!(info.size, Some(bytes.len() as u64));
-    assert_eq!(info.filename, "test.bin");
-    assert!(!info.image);
+    assert_eq!(info.filename, name);
+    assert_eq!(info.image, image);
+    if image {
+        // Remove the upload-side copy from this ephemeral client. The first
+        // preview must fetch ciphertext. Opening it again should use cache.
+        client
+            .media()
+            .remove_media_content(&matrix_sdk::media::MediaRequestParameters {
+                source: info.source.clone(),
+                format: matrix_sdk::media::MediaFormat::File,
+            })
+            .await
+            .unwrap();
+        let preview = media::preview(client.clone(), info.clone(), false)
+            .await
+            .unwrap();
+        assert_eq!(preview, bytes);
+        let original = media::preview(client, info, true).await.unwrap();
+        assert_eq!(original, bytes);
+        return;
+    }
     let saved = dir.path().join("export.bin");
     media::download(t, file, saved.clone()).await.unwrap();
     assert!(tokio::fs::read(saved).await.unwrap() == bytes);

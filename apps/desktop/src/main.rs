@@ -89,8 +89,7 @@ struct App {
     keys_busy: bool,
     comparison: Option<security::Comparison>,
     verification: u64,
-    avatars: std::collections::HashMap<String, Option<iced::widget::image::Handle>>,
-    fetching: std::collections::HashSet<String>,
+    avatars: avatars::Cache,
     width: f32,
     hidden: bool,
     people: bool,
@@ -182,14 +181,6 @@ impl App {
         self.lines.clear();
         self.history = Default::default();
         self.images = Default::default();
-        if self
-            .pending_file
-            .as_ref()
-            .is_some_and(|f| f.progress.is_none())
-        {
-            self.pending_file = None;
-        }
-
         self.secret.clear();
         self.typing.clear();
         self.picked = None;
@@ -260,7 +251,7 @@ impl App {
             return Task::batch([task, self.save_preferences()]);
         }
         if media {
-            Task::batch([task, self.previews()])
+            Task::batch([task, self.previews(), self.load_faces()])
         } else {
             task
         }
@@ -392,7 +383,7 @@ impl App {
             Msg::Images => {
                 self.prefs.no_images = !self.prefs.no_images;
                 if self.prefs.no_images {
-                    self.images.previews.clear();
+                    self.images.clear_previews();
                 } else {
                     return self.previews();
                 }
@@ -540,7 +531,7 @@ impl App {
                     return self.refresh_trust();
                 }
             }
-            Msg::Back if self.images.viewer.is_some() => self.images.viewer = None,
+            Msg::Back if self.images.viewer.is_some() => self.images.close(),
             Msg::Back if self.menu.is_some() => self.menu = None,
             Msg::Back if self.pending.is_some() => self.pending = None,
             Msg::Back

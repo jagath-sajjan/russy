@@ -73,7 +73,7 @@ impl App {
         url: Option<&str>,
         size: u32,
     ) -> View<'static> {
-        if let Some(Some(h)) = url.and_then(|uri| self.avatars.get(uri)) {
+        if let Some(h) = url.and_then(|uri| self.avatars.get(uri)) {
             return image(h.clone())
                 .width(size)
                 .height(size)

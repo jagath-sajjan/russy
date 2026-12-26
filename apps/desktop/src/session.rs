@@ -84,6 +84,9 @@ impl App {
             }
             Msg::Synced(s, (state, rooms)) if s == sid => {
                 let mut rights = Task::none();
+                if self.connection != Connection::Online && state == Connection::Online {
+                    self.avatars.retry_missing();
+                }
                 self.connection = state;
                 if state == Connection::Expired {
                     self.reset();
