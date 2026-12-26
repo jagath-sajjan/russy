@@ -40,6 +40,7 @@ pub(super) enum Page {
 #[derive(Clone)]
 pub(super) enum Msg {
     OpenSettings,
+    Context,
     Quick,
     First,
     Step(isize),

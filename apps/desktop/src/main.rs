@@ -285,12 +285,17 @@ impl App {
                     | Msg::Find
                     | Msg::Latest
                     | Msg::OpenSettings
+                    | Msg::Context
             ))
             || (self.client.is_none() && matches!(msg, Msg::Quick | Msg::Settings(_)))
         {
             return Task::none();
         }
         match msg {
+            Msg::Context if self.panel == Panel::Chat && self.picked().is_some() => {
+                self.menu = Some(Menu::Message);
+                return operation::focus_next();
+            }
             Msg::OpenSettings => return self.update(Msg::Settings(Page::Account)),
             Msg::Quick => {
                 self.panel = Panel::Chat;

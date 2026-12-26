@@ -158,7 +158,8 @@ mod tests {
         assert_eq!(app.picked, Some(sample(79).id));
         let _ = app.update(Msg::Step(-1));
         assert_eq!(app.picked, Some(sample(78).id));
-        let _ = app.update(Msg::Menu(Menu::Message));
+        let _ = app.update(Msg::Context);
+        assert!(matches!(app.menu, Some(Menu::Message)));
         let _ = app.update(Msg::Step(-1));
         assert_eq!(app.picked, Some(sample(78).id));
         let _ = app.update(Msg::Back);

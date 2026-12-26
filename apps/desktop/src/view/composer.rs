@@ -91,6 +91,8 @@ impl App {
             .key_binding(move |press| {
                 if matches!(press.status, text_editor::Status::Focused { .. })
                     && let Some(msg) = match press.key.as_ref() {
+                        Key::Named(Named::ContextMenu) => Some(Msg::Context),
+                        Key::Named(Named::F10) if press.modifiers.shift() => Some(Msg::Context),
                         Key::Named(Named::Tab) => Some(Msg::Tab(press.modifiers.shift())),
                         Key::Named(Named::Escape) => Some(Msg::Back),
                         Key::Named(Named::ArrowUp) if press.modifiers.alt() => Some(Msg::Step(-1)),

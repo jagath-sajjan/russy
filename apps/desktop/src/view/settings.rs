@@ -83,32 +83,96 @@ impl App {
                     ));
             }
             Page::Privacy => {
-                body=body.push(toggle("Share when I’m typing",!pref.no_typing,Msg::TypingPreference))
- .push(toggle("Load image previews automatically",!pref.no_images,Msg::Images))
- .push(note("Russy sends a public receipt when you choose Mark read. Your homeserver handles media requests."))
- .push(entry(Icon::Lock,"Encryption and recovery",Msg::Settings(Page::Recovery),p)).push(entry(Icon::Settings,"Review devices",Msg::Settings(Page::Devices),p));
+                let privacy = "Russy sends a public receipt when you choose Mark read. Your homeserver handles media requests.";
+                body = body
+                    .push(toggle(
+                        "Share when I’m typing",
+                        !pref.no_typing,
+                        Msg::TypingPreference,
+                    ))
+                    .push(toggle(
+                        "Load image previews automatically",
+                        !pref.no_images,
+                        Msg::Images,
+                    ))
+                    .push(note(privacy))
+                    .push(entry(
+                        Icon::Lock,
+                        "Encryption and recovery",
+                        Msg::Settings(Page::Recovery),
+                        p,
+                    ))
+                    .push(entry(
+                        Icon::Settings,
+                        "Review devices",
+                        Msg::Settings(Page::Devices),
+                        p,
+                    ));
             }
             Page::Devices | Page::Recovery => {
                 body = column![self.security_view(self.page == Page::Devices)];
             }
             Page::Accessibility => {
-                body=body.push(text("Text and interface size").font(BOLD))
- .push(row![button("−").style(control(Kind::Soft)).padding(MD).on_press_maybe((pref.zoom> -1).then_some(Msg::Zoom(-1))),text(format!("{:.0}%",pref.scale()*100.)),button("+").style(control(Kind::Soft)).padding(MD).on_press_maybe((pref.zoom<3).then_some(Msg::Zoom(1)))].spacing(LG).align_y(Center))
- .push(note("Use Tab and Shift+Tab to move between fields. Escape dismisses the current action. Russy uses no decorative motion."));
+                let zoom = |label, step, enabled: bool| {
+                    button(label)
+                        .style(control(Kind::Soft))
+                        .padding(MD)
+                        .on_press_maybe(enabled.then_some(Msg::Zoom(step)))
+                };
+                let size = row![
+                    zoom("−", -1, pref.zoom > -1),
+                    text(format!("{:.0}%", pref.scale() * 100.)),
+                    zoom("+", 1, pref.zoom < 3)
+                ]
+                .spacing(LG)
+                .align_y(Center);
+                body = body
+                    .push(text("Text and interface size").font(BOLD))
+                    .push(size);
+                for hint in [
+                    "Tab and Shift+Tab move between controls. Escape dismisses the current action.",
+                    "Ctrl or Command with K finds a room, F searches messages and comma opens settings.",
+                    "Alt+Up and Alt+Down select messages. Shift+F10 opens message actions.",
+                    "Russy uses no decorative motion.",
+                ] {
+                    body = body.push(note(hint));
+                }
             }
             Page::Network => {
-                body=body.push(note("Homeserver")).push(text(client.homeserver().to_string()))
- .push(text(match self.connection{Connection::Online=>"Connected".into(),Connection::Retry(_)=>format!("Retry delay · {} seconds",self.connection.delay().as_secs()),_=>"Syncing…".into()}))
- .push(note("Sync resumes automatically. Queued messages can be sent after reconnecting or restarting."));
+                let status = match self.connection {
+                    Connection::Online => "Connected".into(),
+                    Connection::Retry(_) => format!(
+                        "Retry delay · {} seconds",
+                        self.connection.delay().as_secs()
+                    ),
+                    _ => "Syncing…".into(),
+                };
+                let queue = "Sync resumes automatically. Queued messages can be sent after reconnecting or restarting.";
+                body = body
+                    .push(note("Homeserver"))
+                    .push(text(client.homeserver().to_string()))
+                    .push(text(status))
+                    .push(note(queue));
             }
             Page::Advanced => {
-                body=body.push(toggle("Send with Enter",!pref.newline,Msg::ToggleEnter)).push(note("Shift+Enter always adds a line. Command or Ctrl+Enter sends."))
- .push(note("Search covers up to 500 loaded messages. Drafts remain in memory until sign-out or exit."));
+                let drafts = "Search covers up to 500 loaded messages. Drafts remain in memory until sign-out or exit.";
+                body = body
+                    .push(toggle("Send with Enter", !pref.newline, Msg::ToggleEnter))
+                    .push(note(
+                        "Shift+Enter always adds a line. Command or Ctrl+Enter sends.",
+                    ))
+                    .push(note(drafts));
             }
             Page::About => {
-                body=body.push(glyph(Icon::Brand,p.accent,44)).push(text(concat!("Russy ",env!("CARGO_PKG_VERSION"))).font(BOLD))
- .push(note("An independent, open-source Matrix desktop client built with Rust and Iced."))
- .push(note("Experimental build · GPL-3.0-only")).push(minor("Copy repository URL",Msg::Copy(env!("CARGO_PKG_REPOSITORY").into())));
+                let description =
+                    "An independent, open-source Matrix desktop client built with Rust and Iced.";
+                let copy = Msg::Copy(env!("CARGO_PKG_REPOSITORY").into());
+                body = body
+                    .push(glyph(Icon::Brand, p.accent, 44))
+                    .push(text(concat!("Russy ", env!("CARGO_PKG_VERSION"))).font(BOLD))
+                    .push(note(description))
+                    .push(note("Experimental build · GPL-3.0-only"))
+                    .push(minor("Copy repository URL", copy));
             }
         }
         let heading = row![

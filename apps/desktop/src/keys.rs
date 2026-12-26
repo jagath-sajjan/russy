@@ -5,6 +5,8 @@ pub fn shortcut(event: Event) -> Option<Msg> {
         return None;
     };
     match key.as_ref() {
+        Key::Named(Named::ContextMenu) => Some(Msg::Context),
+        Key::Named(Named::F10) if modifiers.shift() => Some(Msg::Context),
         Key::Named(Named::Tab) => Some(Msg::Tab(modifiers.shift())),
         Key::Named(Named::Escape) => Some(Msg::Back),
         Key::Character("k") if modifiers.command() => Some(Msg::Quick),
@@ -20,6 +22,12 @@ impl App {
     pub(super) fn step(&mut self, delta: isize) -> Task<Msg> {
         if self.lines.is_empty() {
             return Task::none();
+        }
+        if self.narrow() {
+            self.hidden = true;
+        }
+        if self.width < design::WIDE {
+            self.people = false;
         }
         let last = self.lines.len() - 1;
         let idx = self

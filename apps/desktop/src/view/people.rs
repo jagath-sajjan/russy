@@ -152,11 +152,21 @@ impl App {
         if c.invited {
             body = body.push(minor("Accept invitation", Msg::Accept));
         } else {
-            body = body.push(minor("Members", Msg::RoomMembers)).push(
-                text(format!("{} joined", c.members))
-                    .size(CAPTION)
-                    .color(p.secondary),
-            );
+            let mut members = row![minor("Members", Msg::RoomMembers)]
+                .align_y(Center)
+                .spacing(MD);
+            // Joined rooms always have at least our own member. Some sync
+            // responses omit the summary, which the SDK represents as zero.
+            let count = if c.members > 0 {
+                Some(format!("{} joined", c.members))
+            } else {
+                let known = self.members.iter().filter(|member| !member.invited).count();
+                (known > 0).then(|| format!("{known} joined in loaded list"))
+            };
+            if let Some(label) = count {
+                members = members.push(text(label).size(CAPTION).color(p.secondary));
+            }
+            body = body.push(members);
             if self.rights.invite {
                 let invite = Msg::Change(Change::Invite, self.invitee.clone());
                 body = body

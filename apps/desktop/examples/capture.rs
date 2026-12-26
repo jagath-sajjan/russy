@@ -159,6 +159,7 @@ mod desktop {
         );
         let light = opt("LIGHT");
         let mode = std::env::var("SCENE").unwrap_or_default();
+        let keyboard = mode == "keyboard";
         let status = Arc::new(rt.block_on(crypto::status(client.clone())));
         let start = Instant::now();
         let boot = move || {
@@ -219,6 +220,16 @@ mod desktop {
                 }
                 tasks.push(app.update(Msg::Lines(0, fixture)));
                 match mode.as_str() {
+                    "keyboard" => {
+                        app.prefs.no_typing = true;
+                        tasks.push(app.update(Msg::Quick));
+                        tasks.push(app.update(Msg::Filter("desi".into())));
+                        tasks.push(app.update(Msg::First));
+                        assert_eq!(app.selected, "!r1:example.org");
+                        assert!(app.loading);
+                    }
+                    "details" => tasks.push(app.update(Msg::Show(Panel::Room))),
+                    "access" => tasks.push(app.update(Msg::Settings(Page::Accessibility))),
                     "empty" => app.clear_room(),
                     "explore" | "create" => {
                         tasks.push(app.update(Msg::Show(Panel::Explore)));
@@ -282,7 +293,24 @@ mod desktop {
         };
         iced::application(
             boot,
-            |app: &mut App, msg| match msg {
+            move |app: &mut App, msg| match msg {
+                Msg::Opened(..) | Msg::Rights(..) | Msg::Lines(..) if keyboard => {
+                    let task = app.update(msg);
+                    if app.lines.is_empty() || !app.rights.send || app.draft.reply.is_some() {
+                        return task;
+                    }
+                    let step = app.update(Msg::Step(-1));
+                    let id = app.picked.clone().unwrap();
+                    let context = app.update(Msg::Context);
+                    assert!(matches!(app.menu, Some(Menu::Message)));
+                    let close = app.update(Msg::Back);
+                    let reply = app.update(Msg::For(id.clone(), Intent::Reply));
+                    assert_eq!(app.draft.reply, Some(id));
+                    let draft = app.update(Msg::Insert("I’ll bring the notes.".into()));
+                    assert!(app.draft.ready());
+                    eprintln!("Room switch, selection, message menu and reply draft passed");
+                    Task::batch([task, step, context, close, reply, draft])
+                }
                 Msg::Transfer(transfer::Event::Preview(..)) => app.update(msg),
                 _ => Task::none(),
             },

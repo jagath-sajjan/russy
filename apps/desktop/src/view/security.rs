@@ -83,11 +83,34 @@ impl App {
                     .color(p.secondary)
                 ]);
             }
-            body=body.push(minor("Review devices",Msg::Settings(Page::Devices))).push(divider())
- .push(text("Restore message keys").font(BOLD))
- .push(text("Enter your recovery key to restore available secrets. Russy checks key backup when a message cannot be decrypted. Some history may still be unavailable.").color(p.secondary).size(LABEL))
- .push(text_input("Recovery key",&self.secret).secure(true).on_input(Msg::Secret).style(input).padding(MD))
- .push(row![button("Recover keys").padding(SM).style(control(Kind::Primary)).on_press_maybe((!self.secret.trim().is_empty()&&!self.keys_busy).then_some(Msg::Recover)),button("Enable backup").padding(SM).style(control(Kind::Soft)).on_press_maybe((!self.keys_busy&&info.backup!="Enabled").then_some(Msg::Backup))].spacing(SM).wrap());
+            let recovery = "Enter your recovery key to restore available secrets. Russy checks key backup when a message cannot be decrypted. Some history may still be unavailable.";
+            let can_recover = !self.secret.trim().is_empty() && !self.keys_busy;
+            let can_back_up = !self.keys_busy && !self.refreshing && info.can_enable_backup;
+            let actions = row![
+                button("Recover keys")
+                    .padding(SM)
+                    .style(control(Kind::Primary))
+                    .on_press_maybe(can_recover.then_some(Msg::Recover)),
+                button("Enable backup")
+                    .padding(SM)
+                    .style(control(Kind::Soft))
+                    .on_press_maybe(can_back_up.then_some(Msg::Backup))
+            ]
+            .spacing(SM)
+            .wrap();
+            body = body
+                .push(minor("Review devices", Msg::Settings(Page::Devices)))
+                .push(divider())
+                .push(text("Restore message keys").font(BOLD))
+                .push(text(recovery).color(p.secondary).size(LABEL))
+                .push(
+                    text_input("Recovery key", &self.secret)
+                        .secure(true)
+                        .on_input(Msg::Secret)
+                        .style(input)
+                        .padding(MD),
+                )
+                .push(actions);
         }
         body.into()
     }

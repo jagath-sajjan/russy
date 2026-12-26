@@ -25,13 +25,18 @@ impl App {
         if line.delivery == Delivery::Failed {
             add!(Retry, "Retry send", Retry);
         }
-        if available && self.rights.send && line.can_reply {
+        if available && !self.draft.sending && self.rights.send && line.can_reply {
             add!(Reply, "Reply", Reply);
         }
         if available && self.rights.react {
             add!(Smile, "Add reaction", React);
         }
-        if available && self.rights.send && line.editable && line.media.is_none() {
+        if available
+            && !self.draft.sending
+            && self.rights.send
+            && line.editable
+            && line.media.is_none()
+        {
             add!(Edit, "Edit message", Edit);
         }
         if !line.locked && !line.removed {

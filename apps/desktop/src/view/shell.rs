@@ -92,7 +92,16 @@ impl App {
         let mut options = column![].spacing(XS);
         match menu {
             Menu::Forget => {
-                options=options.push(title("Forget this session?")).push(text("You will lose access to local keys and cached history. This does not revoke the device on your homeserver.")).push(button("Forget session").style(control(Kind::Danger)).padding(SM).on_press(Msg::Forget));
+                let explanation = "You will lose access to local keys and cached history. This does not revoke the device on your homeserver.";
+                options = options
+                    .push(title("Forget this session?"))
+                    .push(text(explanation))
+                    .push(
+                        button("Forget session")
+                            .padding(SM)
+                            .style(control(Kind::Danger))
+                            .on_press(Msg::Forget),
+                    );
             }
 
             Menu::Account => {
@@ -127,7 +136,16 @@ impl App {
                     );
             }
             Menu::Logout => {
-                options=options.push(title("Sign out of Russy?")).push(text("Check your key backup first. Local history and drafts will become inaccessible.")).push(button("Sign out").padding(SM).style(control(Kind::Danger)).on_press(Msg::Logout));
+                let explanation = "Check your key backup first. Local history and drafts will become inaccessible.";
+                options = options
+                    .push(title("Sign out of Russy?"))
+                    .push(text(explanation))
+                    .push(
+                        button("Sign out")
+                            .padding(SM)
+                            .style(control(Kind::Danger))
+                            .on_press(Msg::Logout),
+                    );
             }
 
             Menu::Message => {

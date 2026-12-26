@@ -105,3 +105,9 @@ Loopback tests check avatar thumbnail reuse and SDK decryption of a PNG from
 a cold media cache. Opening the full encrypted image reuses the SDK response.
 One pending or failed attachment stays tied to its original room until sent,
 discarded or signed out. Other rooms can show progress and navigate back.
+
+The native keyboard scene filters and opens an SDK room, selects a message,
+opens and dismisses its menu and prepares a reply. Shift+F10 or the Menu key
+opens actions for the selection. A room-details capture exposed an omitted
+Matrix summary being displayed as zero joined. Details now use a labeled
+loaded count when available and otherwise omit the missing number.

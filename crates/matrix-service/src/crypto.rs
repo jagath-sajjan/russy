@@ -78,6 +78,7 @@ pub struct Status {
     pub trust: &'static str,
     pub signing: &'static str,
     pub backup: &'static str,
+    pub can_enable_backup: bool,
     pub recovery: &'static str,
     pub devices: Option<Vec<Device>>,
 }
@@ -115,6 +116,7 @@ pub async fn status(client: Client) -> Status {
     } else {
         None
     };
+    let backup = crypto.backups().state();
     Status {
         trust,
         signing: if signed {
@@ -123,7 +125,8 @@ pub async fn status(client: Client) -> Status {
             "Keys incomplete"
         },
         devices,
-        backup: match crypto.backups().state() {
+        can_enable_backup: matches!(backup, BackupState::Unknown),
+        backup: match backup {
             BackupState::Unknown => "Unknown on this device",
             BackupState::Enabled => "Enabled",
             BackupState::Downloading => "Downloading",

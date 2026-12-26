@@ -34,9 +34,14 @@ impl App {
                         .color(p.secondary),
                 );
         } else if self.restore_error {
-            form=form.push(title("Unlock your session")).push(text("Unlock your system credential store and try again.").color(p.secondary)).push(primary("Retry restore",Some(Msg::Restore)))
- .push(divider()).push(text("Forgetting this session removes access to local keys and message history. Check your backup first.").size(LABEL).color(p.warning))
- .push(minor("Forget local session…",Msg::Menu(Menu::Forget)));
+            let warning = "Forgetting this session removes access to local keys and message history. Check your backup first.";
+            form = form
+                .push(title("Unlock your session"))
+                .push(text("Unlock your system credential store and try again.").color(p.secondary))
+                .push(primary("Retry restore", Some(Msg::Restore)))
+                .push(divider())
+                .push(text(warning).size(LABEL).color(p.warning))
+                .push(minor("Forget local session…", Msg::Menu(Menu::Forget)));
         } else if let Some(m) = &self.methods {
             form = form
                 .push(title("Sign in to Matrix"))
@@ -79,12 +84,26 @@ impl App {
             }
             form = form.push(minor("Change server", Msg::Reset));
         } else {
-            form=form.push(text("Welcome to Russy").size(30).font(BOLD))
- .push(text("Use your Matrix account to join your communities and conversations.").size(BODY).color(p.secondary))
- .push(space::vertical().height(XS)).push(text("Homeserver").size(LABEL).font(BOLD))
- .push(text_input("matrix.org",&self.server).style(input).on_input(Msg::Server).id("server").on_submit(Msg::Discover).padding(MD))
- .push(text("Use the part after @name: in your Matrix ID, or enter the full HTTPS address.").size(LABEL).color(p.muted))
- .push(primary("Continue",(!self.server.trim().is_empty()).then_some(Msg::Discover)));
+            let welcome = "Use your Matrix account to join your communities and conversations.";
+            let hint =
+                "Use the part after @name: in your Matrix ID, or enter the full HTTPS address.";
+            let server = text_input("matrix.org", &self.server)
+                .style(input)
+                .on_input(Msg::Server)
+                .id("server")
+                .on_submit(Msg::Discover)
+                .padding(MD);
+            form = form
+                .push(text("Welcome to Russy").size(30).font(BOLD))
+                .push(text(welcome).size(BODY).color(p.secondary))
+                .push(space::vertical().height(XS))
+                .push(text("Homeserver").size(LABEL).font(BOLD))
+                .push(server)
+                .push(text(hint).size(LABEL).color(p.muted))
+                .push(primary(
+                    "Continue",
+                    (!self.server.trim().is_empty()).then_some(Msg::Discover),
+                ));
         }
         if !self.notice.is_empty() {
             form = form.push(text(self.notice).size(LABEL).color(p.error));
