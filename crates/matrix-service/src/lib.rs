@@ -2,6 +2,7 @@ pub mod auth;
 pub mod chat;
 pub mod client;
 mod config;
+pub mod crypto;
 #[cfg(test)]
 mod fixture;
 pub mod media;

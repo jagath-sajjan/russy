@@ -97,6 +97,7 @@ async fn open(url: &str, folder: Uuid, key: &str) -> Outcome<Client> {
         .map_err(|_| STORE)?
         .homeserver_url(url)
         .respect_login_well_known(false)
+        .with_encryption_settings(crate::crypto::settings())
         .sqlite_store(path, Some(key))
         .build()
         .await

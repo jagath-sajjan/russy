@@ -24,6 +24,7 @@ pub struct Line {
     pub time: u64,
     pub delivery: Delivery,
     pub receipts: usize,
+    pub warning: &'static str,
     pub edited: bool,
     pub editable: bool,
     pub reply: Option<String>,
@@ -49,6 +50,7 @@ fn line(item: &EventTimelineItem) -> Option<Line> {
     };
     Some(Line {
         id: item.identifier(),
+        warning: crate::crypto::warning(item),
         media: content
             .as_message()
             .and_then(|m| crate::media::source(m.msgtype())),
@@ -107,6 +109,7 @@ pub async fn watch(timeline: Arc<Timeline>) -> impl Stream<Item = Vec<Line>> + u
 }
 
 pub async fn send(timeline: Arc<Timeline>, body: String) -> Outcome<()> {
+    crate::crypto::check(timeline.room()).await?;
     if body.trim().is_empty() {
         return Err("Write a message first.");
     }
@@ -120,6 +123,7 @@ pub async fn send(timeline: Arc<Timeline>, body: String) -> Outcome<()> {
 }
 
 pub async fn retry(timeline: Arc<Timeline>, id: ItemId) -> Outcome<()> {
+    crate::crypto::check(timeline.room()).await?;
     timeline.room().send_queue().set_enabled(true);
     timeline
         .retry_send(&id, SendTarget::Event)
@@ -153,6 +157,9 @@ pub enum Action {
 }
 
 pub async fn act(t: Arc<Timeline>, action: Action) -> Outcome<()> {
+    if !matches!(action, Action::Read) {
+        crate::crypto::check(t.room()).await?;
+    }
     match action {
         Action::Reply(ItemId::EventId(id), body) => t
             .send_reply(Text::text_plain(body), id)

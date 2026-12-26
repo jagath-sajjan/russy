@@ -56,3 +56,7 @@ Expanded chat.rs with SDK replies, edits, redaction, reactions, read receipts an
 ## 2026-12-26 • M4 media
 
 Added media.rs and timeline media sources with MIME dependency. Uploads send generic files up to 20 MiB. SDK handles media, downloads are buffered and exported in clear only at a selected new path. Standard gate and no-overwrite regression passed. Large remote downloads may exhaust memory. Live transfers unverified.
+
+## 2026-12-26 • M5 SDK encryption
+
+Added crypto.rs and auth, chat and media guards. SDK encrypted SQLite stores, automatic cross-signing bootstrap, optional backup and key recovery, strict shield warnings and decryption errors are wired. Unknown-state rejection and standard gate passed. Actual cross-device encryption, backup and recovery unverified. No SAS or QR verification UI, no audit. Back up keys in a trusted client before logout.

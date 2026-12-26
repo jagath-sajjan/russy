@@ -18,6 +18,7 @@ pub fn source(msg: &MessageType) -> Option<MediaSource> {
 }
 
 pub async fn upload(t: Arc<Timeline>, path: PathBuf) -> Outcome<()> {
+    crate::crypto::check(t.room()).await?;
     const LIMIT: u64 = 20 * 1024 * 1024;
     let filename = path
         .file_name()
