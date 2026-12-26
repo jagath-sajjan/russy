@@ -44,3 +44,7 @@ Added auth.rs, shared fixture.rs, module exports, keyring and SSO dependencies, 
 ## 2026-12-26 • M3 sync
 
 Added sync.rs and module export. Single SDK polls use persisted tokens and throttling. The desktop must chain polls, keep cached rooms on transient errors and stop on token expiry. Joined and invited room metadata includes direct flags, avatar URIs, member and unread counts and Space links. Mock sync, expiry and backoff tests and the standard gate passed. Continuous scheduling and avatar rendering await desktop integration.
+
+## 2026-12-26 • M4 timelines
+
+Added chat.rs, matrix-sdk-ui and futures-util, module and lock updates. A mock /sync to timeline to send queue integration test passed, including blank message rejection, one incoming item and a successful outgoing echo. Uses SDK pagination and retries. Snapshot projection limits the display to 500 messages per open room. Memory use inside SDK caches and offline queue replay still need measurement.
