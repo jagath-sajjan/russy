@@ -12,15 +12,27 @@ impl App {
             return Task::none();
         };
         let mut uris = Vec::new();
-        for url in self
-            .lines
+        let candidates: Vec<_> = self
+            .account
+            .avatar
             .iter()
-            .rev()
-            .take(60)
-            .filter_map(|l| l.avatar.as_ref())
+            .chain(
+                self.lines
+                    .iter()
+                    .rev()
+                    .take(60)
+                    .filter_map(|l| l.avatar.as_ref()),
+            )
+            .chain(
+                self.matching_people()
+                    .take(40)
+                    .filter_map(|m| m.avatar.as_ref()),
+            )
             .chain(self.rooms.iter().filter_map(|r| r.avatar.as_ref()))
             .take(MAX)
-        {
+            .cloned()
+            .collect();
+        for url in &candidates {
             if !self.avatars.contains_key(url) && self.fetching.insert(url.clone()) {
                 uris.push(url.clone());
             }

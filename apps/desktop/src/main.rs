@@ -59,6 +59,7 @@ fn main() -> iced::Result {
 
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Panel {
+    Members,
     Explore,
     #[default]
     Chat,
@@ -68,6 +69,7 @@ enum Panel {
 
 #[derive(Clone)]
 enum Menu {
+    Account,
     Revoke(String),
     Logout,
     Message,
@@ -86,6 +88,11 @@ enum Page {
 }
 #[derive(Clone)]
 enum Msg {
+    Account(u64, community::Account),
+    MemberQuery(String),
+    Profile(Option<String>),
+    RoomMembers,
+    Copy(String),
     Resize(Size),
     ToggleNav,
     Menu(Menu),
@@ -100,6 +107,7 @@ enum Msg {
     Search,
     Results(u64, Outcome<Vec<(String, String)>>),
     Members,
+    Changed(u64),
     Loaded(u64, Outcome<Vec<Member>>),
     Change(Change, String),
     Confirm(Change, String),
@@ -178,6 +186,9 @@ impl std::fmt::Debug for Msg {
 struct App {
     field: String,
     members: Vec<Member>,
+    member_query: String,
+    profile: Option<String>,
+    account: community::Account,
     results: Vec<(String, String)>,
     pending: Option<(Change, String)>,
     server: String,
@@ -264,6 +275,8 @@ impl App {
         self.generation += 1;
         self.field.clear();
         self.members.clear();
+        self.member_query.clear();
+        self.profile = None;
         self.pending = None;
         self.watch = None;
         self.menu = None;
@@ -305,6 +318,12 @@ impl App {
         task
     }
 
+    fn matching_people(&self) -> impl Iterator<Item = &Member> {
+        let q = self.member_query.to_lowercase();
+        self.members.iter().filter(move |m| {
+            q.is_empty() || m.name.to_lowercase().contains(&q) || m.id.to_lowercase().contains(&q)
+        })
+    }
     fn current(&self) -> Option<&Channel> {
         self.rooms.iter().find(|r| r.id == self.selected)
     }
@@ -357,6 +376,29 @@ impl App {
                 }
                 return self.update(Msg::Show(Panel::Room));
             }
+            Msg::Copy(value) => {
+                self.notice = "Copied to clipboard.";
+                return iced::clipboard::write(value);
+            }
+            Msg::Account(s, account) if s == sid => {
+                self.account = account;
+                return self.load_faces();
+            }
+            Msg::MemberQuery(q) => {
+                self.member_query = q;
+                self.profile = None;
+                self.pending = None;
+                return self.load_faces();
+            }
+            Msg::Profile(id) => {
+                self.pending = None;
+                self.profile = id;
+            }
+            Msg::RoomMembers => {
+                self.panel = Panel::Members;
+                return self.update(Msg::Members);
+            }
+            Msg::TogglePeople if self.panel == Panel::Members => self.panel = Panel::Room,
             Msg::TogglePeople => {
                 self.people = !self.people;
                 if self.people {
@@ -433,10 +475,14 @@ impl App {
                     Ok(Some(client)) => {
                         self.client = Some(client.clone());
                         self.restore_error = false;
-                        return Task::perform(
-                            async move { sync::rooms(&client).await },
-                            move |r| Msg::Cached(sid, r),
-                        );
+                        return Task::batch([
+                            Task::perform(community::account(client.clone()), move |r| {
+                                Msg::Account(sid, r)
+                            }),
+                            Task::perform(async move { sync::rooms(&client).await }, move |r| {
+                                Msg::Cached(sid, r)
+                            }),
+                        ]);
                     }
                     Ok(None) => self.reset(),
                     Err(e) => {
@@ -504,6 +550,7 @@ impl App {
                 if let Some(c) = self.current() {
                     if c.invited || c.space {
                         self.panel = Panel::Room;
+                        return self.update(Msg::Show(Panel::Room));
                     } else {
                         let g = self.generation;
                         let room = c.room.clone();
@@ -707,6 +754,12 @@ impl App {
                 }
                 Err(e) => self.notice = e,
             },
+            Msg::Changed(n) if n == g => {
+                self.notice = "Room updated.";
+                if self.people || self.panel == Panel::Members {
+                    return self.update(Msg::Members);
+                }
+            }
             Msg::Members => {
                 if let Some(c) = self.current() {
                     let room = c.room.clone();
@@ -717,7 +770,8 @@ impl App {
             Msg::Loaded(n, r) if n == g => match r {
                 Ok(v) => {
                     self.notice = "";
-                    self.members = v
+                    self.members = v;
+                    return self.load_faces();
                 }
                 Err(e) => self.notice = e,
             },
@@ -726,11 +780,15 @@ impl App {
                 self.pending = None;
                 if let Some(c) = self.current() {
                     let room = c.room.clone();
-                    self.members.clear();
+                    self.profile = None;
                     self.field.clear();
                     self.notice = "Updating…";
                     return Task::perform(community::change(room, what, v), move |r| {
-                        Msg::Done(g, r)
+                        if r.is_ok() {
+                            Msg::Changed(g)
+                        } else {
+                            Msg::Done(g, r)
+                        }
                     });
                 }
             }
@@ -784,6 +842,13 @@ impl App {
                 self.field.clear();
                 self.secret.clear();
                 self.panel = panel;
+                if panel == Panel::Room
+                    && let Some(c) = self.current()
+                {
+                    return Task::perform(community::rights(c.room.clone()), move |r| {
+                        Msg::Rights(g, r)
+                    });
+                }
                 if panel == Panel::Account && (self.page != Page::Account) {
                     return self.refresh_trust();
                 }
@@ -823,6 +888,7 @@ impl App {
             }
             Msg::Back if self.images.viewer.is_some() => self.images.viewer = None,
             Msg::Back if self.menu.is_some() => self.menu = None,
+            Msg::Back if self.panel == Panel::Members => self.panel = Panel::Room,
             Msg::Back if self.panel != Panel::Chat => {
                 self.panel = Panel::Chat;
                 self.secret.clear();

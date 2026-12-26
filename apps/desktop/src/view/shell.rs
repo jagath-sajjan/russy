@@ -16,6 +16,7 @@ impl App {
         }
         if self.hidden || !self.narrow() {
             let body = match self.panel {
+                Panel::Members => self.people_panel(),
                 Panel::Chat => self.chat_view(),
                 Panel::Account => container(self.account_view(client)).padding(LG).into(),
                 Panel::Room => container(self.room_view()).padding(XL).into(),
@@ -83,6 +84,23 @@ impl App {
         let p = self.colors();
         let mut options = column![].spacing(XS);
         match menu {
+            Menu::Account => {
+                options = options
+                    .push(entry(
+                        Icon::Settings,
+                        "My account",
+                        Msg::Settings(Page::Account),
+                        p,
+                    ))
+                    .push(entry(
+                        Icon::Lock,
+                        "Devices and trust",
+                        Msg::Settings(Page::Devices),
+                        p,
+                    ))
+                    .push(entry(Icon::Close, "Sign out…", Msg::Menu(Menu::Logout), p));
+            }
+
             Menu::Revoke(id) => {
                 options = options
                     .push(title("Sign out device?"))
@@ -174,26 +192,6 @@ impl App {
         }
         options
             .push(entry(Icon::Close, "Cancel", Msg::Dismiss, p))
-            .into()
-    }
-    fn people_panel(&self) -> View<'_> {
-        let p = self.colors();
-        let mut body = column![
-            row![
-                text("Members").font(BOLD).width(Fill),
-                action(Icon::Close, "Close members", Msg::TogglePeople, p)
-            ]
-            .align_y(Center),
-            divider()
-        ]
-        .spacing(MD);
-        for m in self.members.iter().take(200) {
-            body = body.push(text(&m.id).size(LABEL));
-        }
-        container(list(body).height(Fill))
-            .width(Fill)
-            .padding(MD)
-            .style(move |_| surface(p.side, 0.))
             .into()
     }
     pub(super) fn header<'a>(&'a self, c: &'a Channel) -> View<'a> {

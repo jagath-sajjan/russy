@@ -1,6 +1,7 @@
 mod actions;
 mod attachments;
 mod composer;
+mod people;
 mod security;
 mod selectable;
 mod timeline;
@@ -199,74 +200,6 @@ impl App {
         scrollable(body).into()
     }
 
-    fn room_view(&self) -> View<'_> {
-        let Some(c) = self.current() else {
-            return minor("Back", Msg::Back);
-        };
-        let mut body = column![
-            row![
-                title(&c.name),
-                space::horizontal(),
-                minor("Close", Msg::Back)
-            ],
-            text(&c.id),
-            text(format!(
-                "{} members   /   {}",
-                c.members,
-                crypto::label(&c.room)
-            )),
-            text(c.room.topic().unwrap_or_default())
-        ]
-        .spacing(LG);
-        if c.invited {
-            body = body.push(button("Accept invitation").on_press(Msg::Accept))
-        }
-        if !c.invited {
-            body = body
-                .push(
-                    text_input("@user:server or new topic", &self.field)
-                        .style(input)
-                        .padding(9)
-                        .on_input(Msg::Field),
-                )
-                .push(
-                    row![
-                        minor("Invite", Msg::Change(Change::Invite, self.field.clone())),
-                        minor("Set topic", Msg::Change(Change::Topic, self.field.clone())),
-                        minor("Members", Msg::Members)
-                    ]
-                    .spacing(SM),
-                );
-            if let Some((action, id)) = &self.pending {
-                let label = if matches!(action, Change::Ban) {
-                    "Ban"
-                } else {
-                    "Kick"
-                };
-                body = body.push(text(format!("{label} {id}?"))).push(
-                    button("Confirm")
-                        .style(control(Kind::Danger))
-                        .on_press(Msg::Change(*action, id.clone())),
-                );
-            }
-            for person in self.members.iter().take(200) {
-                let mut line = row![
-                    text(format!("{}  •  {}", person.id, person.power))
-                        .size(LABEL)
-                        .width(Fill)
-                ]
-                .spacing(6);
-                if person.kick {
-                    line = line.push(minor("Kick", Msg::Confirm(Change::Kick, person.id.clone())))
-                }
-                if person.ban {
-                    line = line.push(minor("Ban", Msg::Confirm(Change::Ban, person.id.clone())))
-                }
-                body = body.push(line);
-            }
-        }
-        scrollable(body).into()
-    }
     fn chat_view(&self) -> View<'_> {
         let Some(c) = self.current() else {
             return container(

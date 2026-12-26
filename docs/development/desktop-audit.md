@@ -65,3 +65,9 @@ available keys. Recovery remains explicit. The device list uses the server's
 sessions and locally known SDK trust. Outbound SAS is restricted to the
 account's other devices. Only an explicit comparison can confirm a match.
 Remote sign-out reports failure if the server requests additional authentication.
+
+Account display names and images come from the signed-in profile. Search covers
+joined and invited members before bounding the rendered list at 200. Role
+labels summarize power-level and moderation permissions. Profiles expose the
+actual power level and Matrix ID. Kick and ban still recheck permissions at
+execution. Connection state describes local sync only.

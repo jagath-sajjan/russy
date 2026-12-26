@@ -237,7 +237,11 @@ impl App {
             }
         }
         let id = client.user_id().map_or("", |id| id.as_str());
-        let name = client.user_id().map_or("Account", |id| id.localpart());
+        let name = self
+            .account
+            .name
+            .as_deref()
+            .unwrap_or_else(|| client.user_id().map_or("Account", |id| id.localpart()));
         let (status, ink) = match self.connection {
             Connection::Online => ("Connected", p.success),
             Connection::Retry(_) => ("Reconnecting…", p.warning),
@@ -245,13 +249,13 @@ impl App {
         };
         let account = button(
             row![
-                self.face(name, id, None, FACE),
+                self.face(name, id, self.account.avatar.as_deref(), FACE),
                 column![
                     text(short(name, 15)).size(LABEL).font(BOLD),
                     text(status).size(CAPTION).color(ink)
                 ]
                 .width(Fill),
-                glyph(Icon::Settings, p.secondary, ICON)
+                glyph(Icon::Down, p.secondary, 14)
             ]
             .spacing(MD)
             .align_y(Center),
@@ -259,14 +263,19 @@ impl App {
         .padding(MD)
         .width(Fill)
         .style(control(Kind::Quiet))
-        .on_press(Msg::Show(Panel::Account));
+        .on_press(Msg::Menu(Menu::Account));
         container(column![
             container(heading).center_y(HEADER),
             divider(),
             container(search).padding([MD, MD]),
             list(body).height(Fill),
             divider(),
-            tip(account, format!("{id} · Settings"))
+            row![
+                container(tip(account, id)).width(Fill),
+                action(Icon::Settings, "Settings", Msg::Settings(Page::Account), p)
+            ]
+            .align_y(Center)
+            .padding([XS, SM])
         ])
         .width(if self.narrow() {
             iced::Length::Fill

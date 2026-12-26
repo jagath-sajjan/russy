@@ -70,6 +70,10 @@ pub async fn create(
 
 #[derive(Clone)]
 pub struct Member {
+    pub name: String,
+    pub avatar: Option<String>,
+    pub role: &'static str,
+    pub invited: bool,
     pub id: String,
     pub power: String,
     pub kick: bool,
@@ -78,25 +82,65 @@ pub struct Member {
 
 pub async fn members(room: Room) -> Outcome<Vec<Member>> {
     let all = room
-        .members(RoomMemberships::JOIN)
+        .members(RoomMemberships::JOIN | RoomMemberships::INVITE)
         .await
         .map_err(|_| "Could not load members.")?;
     let me = all
         .iter()
         .find(|m| m.user_id() == room.own_user_id())
         .ok_or("Membership unavailable.")?;
-    Ok(all
+    let mut members: Vec<_> = all
         .iter()
         .map(|m| {
             let below = m.power_level() < me.power_level();
+            let role = if m.can_send_state(StateEventType::RoomPowerLevels) {
+                "Administrator"
+            } else if m.can_ban() || m.can_kick() {
+                "Moderator"
+            } else {
+                "Member"
+            };
+            use matrix_sdk::ruma::events::room::{
+                member::MembershipState, power_levels::UserPowerLevel,
+            };
             Member {
+                role,
+                name: m.name().to_owned(),
+                avatar: m.avatar_url().map(ToString::to_string),
+                invited: m.membership() == &MembershipState::Invite,
                 id: m.user_id().to_string(),
-                power: format!("{:?}", m.power_level()),
+                power: match m.power_level() {
+                    UserPowerLevel::Infinite => "Creator".into(),
+                    UserPowerLevel::Int(i) => i.to_string(),
+                    _ => "Unknown".into(),
+                },
                 kick: below && me.can_kick(),
                 ban: below && me.can_ban(),
             }
         })
-        .collect())
+        .collect();
+    members.sort_by_cached_key(|m| (m.invited, m.name.to_lowercase()));
+    Ok(members)
+}
+
+#[derive(Clone, Default)]
+pub struct Account {
+    pub name: Option<String>,
+    pub avatar: Option<String>,
+}
+pub async fn account(client: Client) -> Account {
+    use matrix_sdk::ruma::api::client::profile::{AvatarUrl, DisplayName};
+    let Ok(profile) = client.account().fetch_user_profile().await else {
+        return Account::default();
+    };
+    Account {
+        name: profile.get_static::<DisplayName>().ok().flatten(),
+        avatar: profile
+            .get_static::<AvatarUrl>()
+            .ok()
+            .flatten()
+            .map(|url| url.to_string()),
+    }
 }
 
 #[derive(Clone, Copy)]

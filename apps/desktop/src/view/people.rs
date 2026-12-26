@@ -1,0 +1,186 @@
+use super::*;
+use iced::widget::column;
+impl App {
+    pub(super) fn people_panel(&self) -> View<'_> {
+        let p = self.colors();
+        let heading = row![
+            text("Members").font(BOLD).width(Fill),
+            action(Icon::Retry, "Refresh members", Msg::Members, p),
+            action(Icon::Close, "Close members", Msg::TogglePeople, p)
+        ]
+        .align_y(Center)
+        .height(HEADER);
+        let search = text_input("Find a member…", &self.member_query)
+            .style(input)
+            .size(LABEL)
+            .padding(SM)
+            .on_input(Msg::MemberQuery);
+        let mut body = Column::new().spacing(XS).width(Fill);
+        if let Some(id) = &self.profile
+            && let Some(person) = self.members.iter().find(|m| &m.id == id)
+        {
+            body = body.push(self.profile_card(person));
+        } else {
+            let mut total = 0;
+            for person in self.matching_people().take(201) {
+                total += 1;
+                if total > 200 {
+                    break;
+                }
+                let face = self.face(&person.name, &person.id, person.avatar.as_deref(), 32);
+                let label = column![
+                    text(short(&person.name, 18)).size(LABEL),
+                    text(if person.invited {
+                        "Invited"
+                    } else {
+                        person.role
+                    })
+                    .size(CAPTION)
+                    .color(p.muted)
+                ]
+                .width(Fill);
+                let button = button(row![face, label].spacing(SM).align_y(Center))
+                    .padding([XS, SM])
+                    .width(Fill)
+                    .style(control(Kind::Quiet))
+                    .on_press(Msg::Profile(Some(person.id.clone())));
+                body = body.push(tip(button, &person.id));
+            }
+            if total == 0 && self.notice.is_empty() {
+                body = body.push(text("No matching members").size(LABEL).color(p.muted));
+            }
+            if total > 200 {
+                body = body.push(
+                    text("Showing 200. Search to narrow the list.")
+                        .size(CAPTION)
+                        .color(p.muted),
+                );
+            }
+        }
+        container(
+            column![
+                container(heading).padding([0., SM]),
+                divider(),
+                container(search).padding(SM),
+                list(body).height(Fill)
+            ]
+            .height(Fill),
+        )
+        .width(Fill)
+        .style(move |_| surface(p.side, 0.))
+        .into()
+    }
+    fn profile_card<'a>(&'a self, person: &'a Member) -> View<'a> {
+        let p = self.colors();
+        let mut details = column![
+            minor("All members", Msg::Profile(None)),
+            self.face(&person.name, &person.id, person.avatar.as_deref(), 56),
+            text(&person.name).font(BOLD),
+            text(&person.id).size(LABEL).color(p.secondary),
+            minor("Copy Matrix ID", Msg::Copy(person.id.clone())),
+            divider(),
+            text(format!(
+                "{} · {}",
+                if person.invited { "Invited" } else { "Joined" },
+                person.role
+            )),
+            text(format!("Power level {}", person.power))
+                .size(CAPTION)
+                .color(p.muted)
+        ]
+        .spacing(MD);
+        if let Some((action, id)) = &self.pending
+            && *id == person.id
+        {
+            details = details
+                .push(
+                    text(if matches!(action, Change::Ban) {
+                        "Ban this member?"
+                    } else {
+                        "Remove this member?"
+                    })
+                    .color(p.error),
+                )
+                .push(
+                    row![
+                        button("Confirm")
+                            .style(control(Kind::Danger))
+                            .padding(SM)
+                            .on_press(Msg::Change(*action, id.clone())),
+                        minor("Cancel", Msg::Profile(Some(id.clone())))
+                    ]
+                    .spacing(SM),
+                );
+        } else {
+            if person.kick {
+                details = details.push(minor(
+                    "Remove from room…",
+                    Msg::Confirm(Change::Kick, person.id.clone()),
+                ));
+            }
+            if person.ban {
+                details = details.push(minor("Ban…", Msg::Confirm(Change::Ban, person.id.clone())));
+            }
+        }
+        container(details).padding(MD).into()
+    }
+    pub(super) fn room_view(&self) -> View<'_> {
+        let Some(c) = self.current() else {
+            return minor("Back", Msg::Back);
+        };
+        let p = self.colors();
+        let mut body = column![
+            row![
+                self.face(&c.name, &c.id, c.avatar.as_deref(), FACE),
+                container(title(&c.name)).width(Fill),
+                action(Icon::Close, "Close details", Msg::Back, p)
+            ]
+            .spacing(MD)
+            .align_y(Center),
+            text(&c.id).size(LABEL).color(p.secondary),
+            text(crypto::label(&c.room)).color(
+                if c.room.encryption_state() == matrix_sdk::EncryptionState::Encrypted {
+                    p.secondary
+                } else {
+                    p.warning
+                }
+            ),
+            divider(),
+            text(c.room.topic().unwrap_or_else(|| "No topic set".into()))
+        ]
+        .spacing(LG);
+        if c.invited {
+            body = body.push(minor("Accept invitation", Msg::Accept));
+        } else {
+            body = body.push(minor("Members", Msg::RoomMembers)).push(
+                text(format!("{} joined", c.members))
+                    .size(CAPTION)
+                    .color(p.secondary),
+            );
+            if self.rights.invite || self.rights.topic {
+                let mut actions = row![].spacing(SM);
+                if self.rights.invite {
+                    actions = actions.push(minor(
+                        "Invite",
+                        Msg::Change(Change::Invite, self.field.clone()),
+                    ));
+                }
+                if self.rights.topic {
+                    actions = actions.push(minor(
+                        "Set topic",
+                        Msg::Change(Change::Topic, self.field.clone()),
+                    ));
+                }
+                body = body
+                    .push(
+                        text_input("@user:server or new topic", &self.field)
+                            .style(input)
+                            .padding(MD)
+                            .on_input(Msg::Field),
+                    )
+                    .push(actions.wrap());
+            }
+        }
+        list(body).into()
+    }
+}
