@@ -219,6 +219,15 @@ mod desktop {
                 }
                 tasks.push(app.update(Msg::Lines(0, fixture)));
                 match mode.as_str() {
+                    "empty" => app.clear_room(),
+                    "explore" | "create" => {
+                        tasks.push(app.update(Msg::Show(Panel::Explore)));
+                        if mode == "create" {
+                            tasks.push(app.update(Msg::Explore(directory::Event::Switch(
+                                directory::Mode::Create,
+                            ))));
+                        }
+                    }
                     "context" => {
                         app.picked = Some(lines[3].id.clone());
                         app.menu = Some(Menu::Message);

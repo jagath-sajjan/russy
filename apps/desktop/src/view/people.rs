@@ -157,28 +157,56 @@ impl App {
                     .size(CAPTION)
                     .color(p.secondary),
             );
-            if self.rights.invite || self.rights.topic {
-                let mut actions = row![].spacing(SM);
-                if self.rights.invite {
-                    actions = actions.push(minor(
-                        "Invite",
-                        Msg::Change(Change::Invite, self.field.clone()),
-                    ));
-                }
-                if self.rights.topic {
-                    actions = actions.push(minor(
-                        "Set topic",
-                        Msg::Change(Change::Topic, self.field.clone()),
-                    ));
-                }
+            if self.rights.invite {
+                let invite = Msg::Change(Change::Invite, self.invitee.clone());
                 body = body
+                    .push(divider())
+                    .push(text("Invite a member").size(LABEL).font(BOLD))
                     .push(
-                        text_input("@user:server or new topic", &self.field)
-                            .style(input)
-                            .padding(MD)
-                            .on_input(Msg::Field),
-                    )
-                    .push(actions.wrap());
+                        row![
+                            text_input("@user:server", &self.invitee)
+                                .style(input)
+                                .padding(SM)
+                                .on_input(Msg::Invitee)
+                                .on_submit_maybe(
+                                    (!self.invitee.trim().is_empty()).then(|| invite.clone())
+                                ),
+                            button("Invite")
+                                .padding(SM)
+                                .style(control(Kind::Soft))
+                                .on_press_maybe(
+                                    (!self.invitee.trim().is_empty()).then_some(invite)
+                                )
+                        ]
+                        .align_y(Center)
+                        .spacing(SM),
+                    );
+            }
+            if self.rights.topic {
+                let changed = self.topic != c.room.topic().unwrap_or_default();
+                body = body
+                    .push(divider())
+                    .push(text("Room topic").size(LABEL).font(BOLD))
+                    .push(
+                        row![
+                            text_input("Add a topic", &self.topic)
+                                .style(input)
+                                .padding(SM)
+                                .on_input(Msg::Topic),
+                            button(if self.topic.is_empty() {
+                                "Clear topic"
+                            } else {
+                                "Set topic"
+                            })
+                            .padding(SM)
+                            .style(control(Kind::Soft))
+                            .on_press_maybe(
+                                changed.then(|| Msg::Change(Change::Topic, self.topic.clone()))
+                            )
+                        ]
+                        .align_y(Center)
+                        .spacing(SM),
+                    );
             }
         }
         list(body).into()

@@ -146,4 +146,32 @@ mod tests {
         let _ = app.update(Msg::Latest);
         assert_eq!(app.range(), 23..83);
     }
+
+    #[test]
+    fn navigation_and_zoom_keep_the_active_conversation_reachable() {
+        let mut app = App {
+            width: 800.,
+            selected: "room".into(),
+            ..Default::default()
+        };
+        let _ = app.update_lines((0..80).map(sample).collect());
+        let _ = app.update(Msg::Step(-1));
+        assert_eq!(app.picked, Some(sample(79).id));
+        let _ = app.update(Msg::Step(-1));
+        assert_eq!(app.picked, Some(sample(78).id));
+        let _ = app.update(Msg::Menu(Menu::Message));
+        let _ = app.update(Msg::Step(-1));
+        assert_eq!(app.picked, Some(sample(78).id));
+        let _ = app.update(Msg::Back);
+        assert!(app.menu.is_none());
+        let _ = app.update(Msg::Step(1));
+        assert_eq!(app.picked, Some(sample(79).id));
+        let _ = app.update(Msg::Preferences(preferences::Preferences {
+            zoom: 2,
+            ..Default::default()
+        }));
+        assert!(app.narrow() && app.hidden);
+        let _ = app.update(Msg::Resize(Size::new(1100., 700.)));
+        assert!(!app.narrow() && !app.hidden);
+    }
 }

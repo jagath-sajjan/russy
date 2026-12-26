@@ -9,7 +9,7 @@ pub fn shortcut(event: Event) -> Option<Msg> {
         Key::Named(Named::Escape) => Some(Msg::Back),
         Key::Character("k") if modifiers.command() => Some(Msg::Quick),
         Key::Character("f") if modifiers.command() => Some(Msg::Find),
-        Key::Character(",") if modifiers.command() => Some(Msg::Settings(Page::Account)),
+        Key::Character(",") if modifiers.command() => Some(Msg::OpenSettings),
         Key::Named(Named::ArrowUp) if modifiers.alt() => Some(Msg::Step(-1)),
         Key::Named(Named::ArrowDown) if modifiers.alt() => Some(Msg::Step(1)),
         Key::Named(Named::End) if modifiers.command() => Some(Msg::Latest),

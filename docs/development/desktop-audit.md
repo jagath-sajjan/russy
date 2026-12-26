@@ -90,3 +90,10 @@ hovered or selected events and uses native paragraphs for visible glyphs. The
 first screenshot pass caught missing glyphs in some editor-only message rows.
 System time zone discovery runs on a worker. A separate capture example opens
 a real Iced window with a loopback SDK client for visual regression checks.
+
+The follow-up room workflow pass separates directory lookup, joining and
+creation. Each visit discards late search results. Room settings give invites
+and topic edits separate inputs. Session, conversation, membership, directory
+and security events have dedicated handlers. Cached capabilities refresh on
+successful sync. Regression tests exercise a send completing after a room
+switch, changes to zoom, keyboard selection and modal isolation.

@@ -55,3 +55,82 @@ impl App {
         })
     }
 }
+
+impl App {
+    pub(super) fn security_event(&mut self, msg: Msg) -> Task<Msg> {
+        let sid = self.session;
+        let g = self.generation;
+        match msg {
+            Msg::Settings(page) => {
+                self.page = page;
+                return self.update(Msg::Show(Panel::Account));
+            }
+            Msg::Refresh => return self.refresh_trust(),
+            Msg::Verify(id) => return self.verify(id),
+            Msg::Compare(s, v, code) if s == sid && v == self.verification => {
+                if let Some(c) = &mut self.comparison {
+                    c.code = Some(code)
+                }
+            }
+            Msg::Decide(value) => {
+                if let Some(c) = &mut self.comparison
+                    && c.code.is_some()
+                    && let Some(tx) = c.decision.take()
+                {
+                    let _ = tx.send(value);
+                }
+            }
+            Msg::Verified(s, v, r) if s == sid && v == self.verification => {
+                self.comparison = None;
+                self.notice = r.err().unwrap_or("Device verified.");
+                return self.refresh_trust();
+            }
+            Msg::Revoke(id) => {
+                self.menu = None;
+                if let Some(client) = self.client.clone() {
+                    return Task::perform(crypto::revoke(client, id), move |r| Msg::Done(g, r));
+                }
+            }
+            Msg::Decrypt(session) => {
+                if let Some(t) = self.timeline.clone() {
+                    self.notice = "Retrying decryption with available keys…";
+                    return Task::perform(
+                        async move {
+                            t.retry_decryption([session]).await;
+                        },
+                        move |_| Msg::Done(g, Ok(())),
+                    );
+                }
+            }
+            Msg::Security(s, value) if s == sid => {
+                self.refreshing = false;
+                self.security = value;
+            }
+            Msg::Keys(s, r) if s == sid => {
+                self.keys_busy = false;
+                self.notice = r.err().unwrap_or("Key settings updated.");
+                return self.refresh_trust();
+            }
+            Msg::Recover | Msg::Backup if !self.keys_busy => {
+                self.keys_busy = true;
+                if let Some(client) = self.client.clone() {
+                    let key = std::mem::take(&mut self.secret);
+                    let backup = matches!(msg, Msg::Backup);
+                    self.notice = "Updating keys…";
+                    return Task::perform(
+                        async move {
+                            if backup {
+                                crypto::backup(client).await
+                            } else {
+                                crypto::recover(client, key).await
+                            }
+                        },
+                        move |r| Msg::Keys(sid, r),
+                    );
+                }
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+}

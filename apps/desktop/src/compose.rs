@@ -70,7 +70,7 @@ impl App {
         let sid = self.session;
         let g = self.generation;
         match msg {
-            Msg::Cancel => self.draft.cancel(),
+            Msg::Cancel if !self.draft.sending => self.draft.cancel(),
             Msg::For(id, intent) => {
                 self.menu = None;
                 let Some(line) = self.lines.iter().find(|l| l.id == id) else {
@@ -226,5 +226,31 @@ mod tests {
         assert_eq!(app.draft.content.text(), "original");
         let _ = app.update(Msg::Cancel);
         assert_eq!(app.draft.content.text(), "draft\ntext");
+    }
+
+    #[test]
+    fn sending_finishes_in_its_original_room_and_session() {
+        let mut app = App {
+            selected: "first".into(),
+            ..Default::default()
+        };
+        app.draft.content = Content::with_text("draft before edit");
+        let event = ItemId::EventId(matrix_sdk::ruma::EventId::parse("$edit").unwrap());
+        app.draft.edit(event, "edited");
+        app.draft.sending = true;
+        let _ = app.update(Msg::Back);
+        assert!(app.draft.edit.is_some());
+        let _ = app.update(Msg::Select("second".into()));
+        app.draft.content = Content::with_text("other room");
+        let _ = app.update(Msg::Sent(0, "first".into(), Ok(())));
+        assert_eq!(app.draft.content.text(), "other room");
+        let _ = app.update(Msg::Select("first".into()));
+        assert_eq!(app.draft.content.text(), "draft before edit");
+        assert!(!app.draft.sending && app.draft.edit.is_none());
+        app.reset();
+        let _ = app.update(Msg::Select("first".into()));
+        app.draft.content = Content::with_text("new session");
+        let _ = app.update(Msg::Sent(0, "first".into(), Ok(())));
+        assert_eq!(app.draft.content.text(), "new session");
     }
 }

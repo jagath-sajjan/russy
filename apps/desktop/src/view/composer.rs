@@ -30,17 +30,18 @@ impl App {
                     )
                 })
                 .unwrap_or_default();
-            body = body.push(
-                row![
-                    column![
-                        text(label).size(LABEL).font(BOLD).color(p.accent),
-                        text(excerpt).size(CAPTION).color(p.secondary)
-                    ]
-                    .width(Fill),
-                    action(Icon::Close, "Cancel · Esc", Msg::Cancel, p)
+            let mut context = row![
+                column![
+                    text(label).size(LABEL).font(BOLD).color(p.accent),
+                    text(excerpt).size(CAPTION).color(p.secondary)
                 ]
-                .align_y(Center),
-            );
+                .width(Fill)
+            ]
+            .align_y(Center);
+            if !self.draft.sending {
+                context = context.push(action(Icon::Close, "Cancel · Esc", Msg::Cancel, p));
+            }
+            body = body.push(context);
         }
         if let Some(f) = &self.pending_file
             && f.room == self.selected

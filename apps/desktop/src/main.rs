@@ -1,3 +1,9 @@
+mod conversation;
+mod directory;
+mod event;
+mod rooms;
+mod session;
+use event::{Menu, Msg, Page, Panel};
 mod compose;
 mod keys;
 mod preferences;
@@ -49,159 +55,15 @@ fn main() -> iced::Result {
         .run()
 }
 
-#[derive(Default, Clone, Copy, PartialEq)]
-enum Panel {
-    Members,
-    Explore,
-    #[default]
-    Chat,
-    Account,
-    Room,
-}
-
-#[derive(Clone)]
-enum Menu {
-    Forget,
-    Account,
-    Revoke(String),
-    Logout,
-    Message,
-    Remove(ItemId),
-    Emoji(Option<ItemId>),
-    Community,
-    Channel(String),
-    Room,
-}
-#[derive(Default, Clone, Copy, PartialEq)]
-enum Page {
-    Appearance,
-    Notifications,
-    Privacy,
-    Accessibility,
-    Network,
-    Advanced,
-    About,
-    #[default]
-    Account,
-    Devices,
-    Recovery,
-}
-#[derive(Clone)]
-enum Msg {
-    Quick,
-    First,
-    Step(isize),
-    Account(u64, community::Account),
-    MemberQuery(String),
-    Profile(Option<String>),
-    RoomMembers,
-    Copy(String),
-    Resize(Size),
-    ToggleNav,
-    Menu(Menu),
-    Dismiss,
-    Details(String),
-    TogglePeople,
-    Find,
-    Query(String),
-    Field(String),
-    Join(String),
-    Create(bool),
-    Search,
-    Results(u64, Outcome<Vec<(String, String)>>),
-    Members,
-    Changed(u64),
-    Loaded(u64, Outcome<Vec<Member>>),
-    Change(Change, String),
-    Confirm(Change, String),
-    Server(String),
-    User(String),
-    Secret(String),
-    Discover,
-    Found(Outcome<LoginOptions>),
-    Reset,
-    Login(bool),
-    Session(Outcome<Option<Client>>),
-    Restore,
-    Forget,
-    Logout,
-    LoggedOut(Outcome<bool>),
-    Cached(u64, Vec<Channel>),
-    Synced(u64, (Connection, Vec<Channel>)),
-    Filter(String),
-    Section(Section),
-    Select(String),
-    Opened(u64, Outcome<Arc<Timeline>>),
-    Lines(u64, Vec<Line>),
-    Typing(u64, String),
-    Avatar(u64, String, Option<iced::widget::image::Handle>),
-    Accept,
-    TypingSent,
-    Draft(iced::widget::text_editor::Action),
-    Cancel,
-    Insert(String),
-    For(ItemId, Intent),
-    Rights(u64, community::Rights),
-    ToggleEnter,
-    Send,
-    Sent(u64, String, Outcome<()>),
-    More,
-    History(u64, Outcome<bool>),
-    Latest,
-    Pick(ItemId),
-    Hover(ItemId, bool),
-    Zone(jiff::tz::TimeZone),
-    Scrolled(f32),
-    Jump(ItemId),
-    Newer,
-    SelectText(ItemId, iced::widget::text_editor::Action),
-
-    Act(Action),
-
-    Done(u64, Outcome<()>),
-    Attach,
-    Transfer(transfer::Event),
-    Save,
-    Show(Panel),
-    Back,
-    Tab(bool),
-    Theme(design::Appearance),
-    Zoom(i8),
-    Density,
-    TypingPreference,
-    Images,
-    Counts,
-    Preferences(preferences::Preferences),
-    Saved(bool),
-    System(iced::theme::Mode),
-    Security(u64, Arc<crypto::Status>),
-    Settings(Page),
-    Refresh,
-    Revoke(String),
-    Verify(String),
-    Compare(u64, u64, String),
-    Decide(bool),
-    Verified(u64, u64, Outcome<()>),
-    Decrypt(String),
-    Keys(u64, Outcome<()>),
-    Recover,
-    Backup,
-}
-
-impl std::fmt::Debug for Msg {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Russy event")
-    }
-}
-
 #[derive(Default)]
 struct App {
-    field: String,
+    invitee: String,
+    topic: String,
     members: Vec<Member>,
     member_query: String,
     profile: Option<String>,
     account: community::Account,
-    results: Vec<(String, String)>,
+    directory: directory::Directory,
     pending: Option<(Change, String)>,
     server: String,
     user: String,
@@ -301,9 +163,11 @@ impl App {
 
     fn clear_room(&mut self) {
         self.stash();
+        self.directory.reset();
         self.rights = Default::default();
         self.generation += 1;
-        self.field.clear();
+        self.invitee.clear();
+        self.topic.clear();
         self.members.clear();
         self.member_query.clear();
         self.profile = None;
@@ -386,7 +250,12 @@ impl App {
             msg,
             Msg::Lines(..) | Msg::More | Msg::Jump(_) | Msg::Latest | Msg::History(..) | Msg::Newer
         );
+        let scale = self.prefs.scale();
         let task = self.dispatch(msg);
+        // Zoom changes the logical viewport before a native resize arrives.
+        if scale != self.prefs.scale() {
+            self.resize(self.width * scale / self.prefs.scale());
+        }
         if save {
             return Task::batch([task, self.save_preferences()]);
         }
@@ -395,6 +264,15 @@ impl App {
         } else {
             task
         }
+    }
+    fn resize(&mut self, width: f32) {
+        if self.narrow() && width >= design::NARROW {
+            self.hidden = false;
+        }
+        if width < design::NARROW && !self.narrow() {
+            self.hidden = !self.selected.is_empty() || self.panel != Panel::Chat;
+        }
+        self.width = width;
     }
     fn dispatch(&mut self, msg: Msg) -> Task<Msg> {
         if self.comparison.is_some() && matches!(msg, Msg::Back | Msg::Dismiss) {
@@ -410,18 +288,25 @@ impl App {
         if (modal
             && matches!(
                 msg,
-                Msg::Quick | Msg::First | Msg::Step(_) | Msg::Find | Msg::Latest
+                Msg::Quick
+                    | Msg::First
+                    | Msg::Step(_)
+                    | Msg::Find
+                    | Msg::Latest
+                    | Msg::OpenSettings
             ))
             || (self.client.is_none() && matches!(msg, Msg::Quick | Msg::Settings(_)))
         {
             return Task::none();
         }
         match msg {
+            Msg::OpenSettings => return self.update(Msg::Settings(Page::Account)),
             Msg::Quick => {
                 self.panel = Panel::Chat;
                 self.secret.clear();
                 self.hidden = false;
                 self.filter.clear();
+                self.people = false;
                 return operation::focus("filter");
             }
             Msg::First => {
@@ -431,15 +316,7 @@ impl App {
                 }
             }
             Msg::Step(delta) if self.panel == Panel::Chat => return self.step(delta),
-            Msg::Resize(size) => {
-                if self.narrow() && size.width >= design::NARROW {
-                    self.hidden = false;
-                }
-                if size.width < design::NARROW && !self.narrow() {
-                    self.hidden = !self.selected.is_empty() || self.panel != Panel::Chat;
-                }
-                self.width = size.width;
-            }
+            Msg::Resize(size) => self.resize(size.width),
             Msg::ToggleNav => self.hidden = !self.hidden,
             Msg::Menu(m) => self.menu = Some(m),
             Msg::Dismiss => {
@@ -531,271 +408,47 @@ impl App {
                     return self.save_preferences();
                 }
             }
-            Msg::Server(v) => self.server = v,
-            Msg::Secret(v) => self.secret = v,
-            Msg::User(v) => self.user = v,
-            Msg::Discover if !self.busy => {
-                if self.server.trim().is_empty() {
-                    self.notice = "Enter your Matrix homeserver.";
-                    return Task::none();
-                }
-                self.busy = true;
-                self.notice = "";
-                return Task::perform(auth::discover(self.server.clone()), Msg::Found);
-            }
-            Msg::Found(result) => {
-                self.busy = false;
-                match result {
-                    Ok(m) => self.methods = Some(m),
-                    Err(e) => self.notice = e,
-                }
-            }
-            Msg::Reset => self.reset(),
-            Msg::Restore => {
-                self.busy = true;
-                return Task::perform(auth::restore(), Msg::Session);
-            }
-            Msg::Forget => {
-                self.menu = None;
-                self.busy = true;
-                return Task::perform(auth::forget(), |r| Msg::LoggedOut(r.map(|_| false)));
-            }
-            Msg::Login(browser) if !self.busy => {
-                if !browser && (self.user.trim().is_empty() || self.secret.is_empty()) {
-                    self.notice = "Enter your username and password.";
-                    return Task::none();
-                }
-                if let Some(options) = self.methods.clone() {
-                    self.busy = true;
-                    self.notice = "";
-                    let password = std::mem::take(&mut self.secret);
-                    let method = if browser {
-                        Method::Browser
-                    } else {
-                        Method::Password(self.user.clone(), password)
-                    };
-                    return Task::perform(auth::login(options, method), |r| {
-                        Msg::Session(r.map(Some))
-                    });
-                }
-            }
-
-            Msg::Session(result) => {
-                self.busy = false;
-                self.notice = "";
-                match result {
-                    Ok(Some(client)) => {
-                        self.client = Some(client.clone());
-                        self.restore_error = false;
-                        return Task::batch([
-                            Task::perform(community::account(client.clone()), move |r| {
-                                Msg::Account(sid, r)
-                            }),
-                            Task::perform(async move { sync::rooms(&client).await }, move |r| {
-                                Msg::Cached(sid, r)
-                            }),
-                        ]);
-                    }
-                    Ok(None) => self.reset(),
-                    Err(e) => {
-                        self.restore_error = self.methods.is_none();
-                        self.notice = e;
-                    }
-                }
-            }
-            Msg::Cached(s, rooms) if s == sid => {
-                self.rooms = rooms;
-                if let Some(client) = self.client.clone() {
-                    return Task::batch([self.sync(client), self.load_faces()]);
-                }
-            }
-            Msg::Synced(s, (state, rooms)) if s == sid => {
-                self.connection = state;
-                if state == Connection::Expired {
-                    self.reset();
-                    self.busy = true;
-                    return Task::perform(auth::forget(), |r| Msg::LoggedOut(r.map(|_| false)));
-                }
-                if state == Connection::Online {
-                    self.rooms = rooms;
-                    if !self.selected.is_empty() && self.current().is_none() {
-                        self.clear_room();
-                    }
-                }
-                if let Some(client) = self.client.clone() {
-                    return Task::batch([self.sync(client), self.load_faces()]);
-                }
-            }
-            Msg::Logout => {
-                if let Some(client) = self.client.take() {
-                    self.reset();
-                    self.busy = true;
-                    return Task::perform(auth::logout(client), Msg::LoggedOut);
-                }
-            }
-            Msg::LoggedOut(result) => {
-                self.reset();
-                match result {
-                    Ok(true) => self.notice = "Signed out.",
-                    Ok(false) => {
-                        self.notice =
-                            "Session cleared locally. Check active devices in your other client."
-                    }
-                    Err(e) => {
-                        self.restore_error = true;
-                        self.notice = e
-                    }
-                }
-            }
-            Msg::Filter(v) => self.filter = v,
-            Msg::Section(section) => {
-                self.clear_room();
-                self.hidden = false;
-                self.section = section;
-                self.filter.clear();
-            }
-            Msg::Select(id) => {
-                self.clear_room();
-                self.hidden = self.narrow();
-                self.draft = self.drafts.remove(&id).unwrap_or_default();
-                self.selected = id;
-                if let Some(c) = self.current() {
-                    if c.invited || c.space {
-                        self.panel = Panel::Room;
-                        return self.update(Msg::Show(Panel::Room));
-                    } else {
-                        let g = self.generation;
-                        let room = c.room.clone();
-                        self.loading = true;
-                        return Task::batch([
-                            Task::perform(community::rights(room.clone()), move |r| {
-                                Msg::Rights(g, r)
-                            }),
-                            Task::perform(chat::open(room), move |r| Msg::Opened(g, r)),
-                        ]);
-                    }
-                }
-            }
-            Msg::Avatar(n, url, a) if n == sid => self.store_face(url, a),
-            Msg::Opened(n, r) if n == g => {
-                self.loading = false;
-                match r {
-                    Err(e) => self.notice = e,
-                    Ok(t) => {
-                        self.timeline = Some(t.clone());
-                        let typing =
-                            Task::run(chat::typing(t.room().clone()), move |s| Msg::Typing(g, s));
-                        let stream = iced::futures::stream::once(chat::watch(t)).flatten();
-                        let (task, h) =
-                            Task::batch([typing, Task::run(stream, move |v| Msg::Lines(g, v))])
-                                .abortable();
-                        self.watch = Some(h.abort_on_drop());
-                        return task;
-                    }
-                }
-            }
-            Msg::Typing(n, s) if n == g => self.typing = s,
-            Msg::Lines(n, v) if n == g => return self.update_lines(v),
-            Msg::Scrolled(y) => {
-                self.history.away = y > 24.;
-                if !self.history.away && self.back == 0 {
-                    self.history.new = 0;
-                }
-            }
-            Msg::Jump(id) => {
-                if let Some(i) = self.lines.iter().position(|l| l.id == id) {
-                    self.query.clear();
-                    self.find = false;
-                    self.picked = Some(id);
-                    self.back = self.lines.len() - i - 1;
-                    self.prepare_page();
-                    return bottom();
-                }
-            }
-            Msg::Newer => {
-                self.back = self.back.saturating_sub(50);
-                self.history.away = true;
-                self.prepare_page();
-                return operation::snap_to_end("history");
-            }
-            Msg::SelectText(id, a) => {
-                if !a.is_edit()
-                    && let Some(display) = self.history.visible.get_mut(&id)
-                {
-                    display.content.perform(a);
-                    self.picked = Some(id);
-                }
-            }
-            Msg::Draft(_)
+            Msg::Server(_)
+            | Msg::Secret(_)
+            | Msg::User(_)
+            | Msg::Discover
+            | Msg::Found(_)
+            | Msg::Reset
+            | Msg::Restore
+            | Msg::Forget
+            | Msg::Login(_)
+            | Msg::Session(_)
+            | Msg::Cached(..)
+            | Msg::Synced(..)
+            | Msg::Logout
+            | Msg::LoggedOut(_) => return self.session_event(msg),
+            Msg::Filter(_)
+            | Msg::Section(_)
+            | Msg::Select(_)
+            | Msg::Avatar(..)
+            | Msg::Opened(..)
+            | Msg::Typing(..)
+            | Msg::Lines(..)
+            | Msg::Scrolled(_)
+            | Msg::Jump(_)
+            | Msg::Newer
+            | Msg::SelectText(..)
+            | Msg::Draft(_)
             | Msg::Send
             | Msg::Sent(..)
             | Msg::For(..)
             | Msg::Insert(_)
-            | Msg::Cancel => return self.compose(msg),
-            Msg::Rights(n, r) if n == g => self.rights = r,
-            Msg::ToggleEnter => self.prefs.newline = !self.prefs.newline,
-            Msg::More if !self.loading => {
-                if client_core::page(self.lines.len(), self.back).start > 0 {
-                    self.back = (self.back + 50).min(self.lines.len().saturating_sub(60));
-                    self.prepare_page();
-                    return bottom();
-                } else if let Some(t) = self.timeline.clone() {
-                    self.loading = true;
-                    return Task::perform(chat::older(t), move |r| Msg::History(g, r));
-                }
-            }
-            Msg::History(n, r) if n == g => {
-                self.loading = false;
-                match r {
-                    Ok(end) => {
-                        self.end = end;
-                        self.back = self.lines.len().saturating_sub(60);
-                        self.prepare_page();
-                    }
-                    Err(e) => self.notice = e,
-                }
-            }
-            Msg::Latest => {
-                self.back = 0;
-                self.history.away = false;
-                self.history.new = 0;
-                self.prepare_page();
-                return bottom();
-            }
-            Msg::Zone(zone) => {
-                self.zone = Some(zone);
-                self.history.visible.clear();
-                self.prepare_page();
-            }
-            Msg::Hover(id, enter) => {
-                if enter {
-                    self.history.hover = Some(id)
-                } else if self.history.hover.as_ref() == Some(&id) {
-                    self.history.hover = None;
-                }
-            }
-            Msg::Pick(id) => self.picked = Some(id),
-            Msg::Act(action) => {
-                self.menu = None;
-                self.picked = None;
-                if let Some(t) = self.timeline.clone() {
-                    return Task::perform(chat::act(t, action), move |r| Msg::Done(g, r));
-                }
-            }
-            Msg::Accept => {
-                if let Some(c) = self.current() {
-                    let room = c.room.clone();
-                    return Task::perform(
-                        async move {
-                            room.join()
-                                .await
-                                .map(|_| ())
-                                .map_err(|_| "Could not join room.")
-                        },
-                        move |r| Msg::Done(g, r),
-                    );
-                }
-            }
+            | Msg::Cancel
+            | Msg::Rights(..)
+            | Msg::ToggleEnter
+            | Msg::More
+            | Msg::History(..)
+            | Msg::Latest
+            | Msg::Zone(_)
+            | Msg::Hover(..)
+            | Msg::Pick(_)
+            | Msg::Act(_)
+            | Msg::Accept => return self.conversation_event(msg),
             Msg::Transfer(e) => return self.transfer(e),
             Msg::Attach => {
                 return Task::perform(
@@ -835,174 +488,50 @@ impl App {
                     );
                 }
             }
-            Msg::Field(v) => self.field = v,
-            Msg::Join(address) => {
-                if let Some(client) = self.client.clone() {
-                    self.notice = "Joining…";
-                    return Task::perform(community::join(client, address), move |r| {
-                        Msg::Done(g, r)
-                    });
-                }
-            }
-            Msg::Create(space) => {
-                if let Some(client) = self.client.clone() {
-                    let parent = if let Section::Space(id) = &self.section {
-                        let Some(p) = self.rooms.iter().find(|c| &c.id == id) else {
-                            self.notice = "Space unavailable.";
-                            return Task::none();
-                        };
-                        Some(p.room.clone())
-                    } else {
-                        None
-                    };
-                    self.notice = "Creating…";
-                    return Task::perform(
-                        community::create(client, std::mem::take(&mut self.field), space, parent),
-                        move |r| Msg::Done(g, r),
-                    );
-                }
-            }
-            Msg::Search => {
-                if let Some(client) = self.client.clone() {
-                    self.notice = "Searching directory…";
-                    self.results.clear();
-                    return Task::perform(
-                        community::discover(client, self.field.clone()),
-                        move |r| Msg::Results(g, r),
-                    );
-                }
-            }
-            Msg::Results(n, r) if n == g => match r {
-                Ok(v) => {
-                    self.notice = if v.is_empty() { "No results." } else { "" };
-                    self.results = v
-                }
-                Err(e) => self.notice = e,
-            },
-            Msg::Changed(n) if n == g => {
-                self.notice = "Room updated.";
-                if self.people || self.panel == Panel::Members {
-                    return self.update(Msg::Members);
-                }
-            }
-            Msg::Members => {
-                if let Some(c) = self.current() {
-                    let room = c.room.clone();
-                    self.notice = "Loading members…";
-                    return Task::perform(community::members(room), move |r| Msg::Loaded(g, r));
-                }
-            }
-            Msg::Loaded(n, r) if n == g => match r {
-                Ok(v) => {
-                    self.notice = "";
-                    self.members = v;
-                    return self.load_faces();
-                }
-                Err(e) => self.notice = e,
-            },
-            Msg::Confirm(what, v) => self.pending = Some((what, v)),
-            Msg::Change(what, v) => {
-                self.pending = None;
-                if let Some(c) = self.current() {
-                    let room = c.room.clone();
-                    self.profile = None;
-                    self.field.clear();
-                    self.notice = "Updating…";
-                    return Task::perform(community::change(room, what, v), move |r| {
-                        if r.is_ok() {
-                            Msg::Changed(g)
-                        } else {
-                            Msg::Done(g, r)
-                        }
-                    });
-                }
-            }
-            Msg::Settings(page) => {
-                self.page = page;
-                return self.update(Msg::Show(Panel::Account));
-            }
-            Msg::Refresh => return self.refresh_trust(),
-            Msg::Verify(id) => return self.verify(id),
-            Msg::Compare(s, v, code) if s == sid && v == self.verification => {
-                if let Some(c) = &mut self.comparison {
-                    c.code = Some(code)
-                }
-            }
-            Msg::Decide(value) => {
-                if let Some(c) = &mut self.comparison
-                    && c.code.is_some()
-                    && let Some(tx) = c.decision.take()
-                {
-                    let _ = tx.send(value);
-                }
-            }
-            Msg::Verified(s, v, r) if s == sid && v == self.verification => {
-                self.comparison = None;
-                self.notice = r.err().unwrap_or("Device verified.");
-                return self.refresh_trust();
-            }
-            Msg::Revoke(id) => {
-                self.menu = None;
-                if let Some(client) = self.client.clone() {
-                    return Task::perform(crypto::revoke(client, id), move |r| Msg::Done(g, r));
-                }
-            }
-            Msg::Decrypt(session) => {
-                if let Some(t) = self.timeline.clone() {
-                    self.notice = "Retrying decryption with available keys…";
-                    return Task::perform(
-                        async move {
-                            t.retry_decryption([session]).await;
-                        },
-                        move |_| Msg::Done(g, Ok(())),
-                    );
-                }
-            }
+            Msg::Invitee(_)
+            | Msg::Topic(_)
+            | Msg::Changed(_)
+            | Msg::Members
+            | Msg::Loaded(..)
+            | Msg::Confirm(..)
+            | Msg::Change(..) => return self.rooms_event(msg),
+            Msg::Settings(_)
+            | Msg::Refresh
+            | Msg::Verify(_)
+            | Msg::Compare(..)
+            | Msg::Decide(_)
+            | Msg::Verified(..)
+            | Msg::Revoke(_)
+            | Msg::Decrypt(_)
+            | Msg::Security(..)
+            | Msg::Keys(..)
+            | Msg::Recover
+            | Msg::Backup => return self.security_event(msg),
+            Msg::Explore(event) => return self.explore_event(event),
             Msg::Show(panel) => {
                 self.menu = None;
                 if self.narrow() {
                     self.hidden = true;
                 }
                 self.pending = None;
-                self.field.clear();
+                self.invitee.clear();
+                self.topic.clear();
                 self.secret.clear();
+                self.notice = "";
+                self.directory.reset();
                 self.panel = panel;
+                if panel == Panel::Explore {
+                    return operation::focus("directory");
+                }
                 if panel == Panel::Room
                     && let Some(c) = self.current()
                 {
-                    return Task::perform(community::rights(c.room.clone()), move |r| {
-                        Msg::Rights(g, r)
-                    });
+                    let room = c.room.clone();
+                    self.topic = room.topic().unwrap_or_default();
+                    return Task::perform(community::rights(room), move |r| Msg::Rights(g, r));
                 }
                 if panel == Panel::Account && matches!(self.page, Page::Recovery | Page::Devices) {
                     return self.refresh_trust();
-                }
-            }
-            Msg::Security(s, value) if s == sid => {
-                self.refreshing = false;
-                self.security = value;
-            }
-            Msg::Keys(s, r) if s == sid => {
-                self.keys_busy = false;
-                self.notice = r.err().unwrap_or("Key settings updated.");
-                return self.refresh_trust();
-            }
-            Msg::Recover | Msg::Backup if !self.keys_busy => {
-                self.keys_busy = true;
-                if let Some(client) = self.client.clone() {
-                    let key = std::mem::take(&mut self.secret);
-                    let backup = matches!(msg, Msg::Backup);
-                    self.notice = "Updating keys…";
-                    return Task::perform(
-                        async move {
-                            if backup {
-                                crypto::backup(client).await
-                            } else {
-                                crypto::recover(client, key).await
-                            }
-                        },
-                        move |r| Msg::Keys(sid, r),
-                    );
                 }
             }
             Msg::Done(n, result) if n == g => {
@@ -1013,8 +542,17 @@ impl App {
             }
             Msg::Back if self.images.viewer.is_some() => self.images.viewer = None,
             Msg::Back if self.menu.is_some() => self.menu = None,
+            Msg::Back if self.pending.is_some() => self.pending = None,
+            Msg::Back
+                if self.profile.is_some()
+                    && ((self.people && self.panel == Panel::Chat)
+                        || self.panel == Panel::Members) =>
+            {
+                self.profile = None
+            }
             Msg::Back if self.panel == Panel::Members => self.panel = Panel::Room,
             Msg::Back if self.panel != Panel::Chat => {
+                self.directory.reset();
                 self.panel = Panel::Chat;
                 self.secret.clear();
                 self.notice = "";
@@ -1023,7 +561,10 @@ impl App {
                     self.clear_room();
                 }
             }
-            Msg::Back if self.draft.reply.is_some() || self.draft.edit.is_some() => {
+            Msg::Back
+                if !self.draft.sending
+                    && (self.draft.reply.is_some() || self.draft.edit.is_some()) =>
+            {
                 return self.compose(Msg::Cancel);
             }
             Msg::Back if self.find => {
