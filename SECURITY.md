@@ -41,3 +41,16 @@ No production releases are currently available.
 
 Security support policies will be established
 before the first stable release.
+
+## Desktop sessions
+
+Check the resolved HTTPS host before entering a password. Browser SSO uses the
+SDK's temporary local callback. Use a trusted local machine. Native OAuth-only
+servers are unsupported. Russy keeps one Matrix session and an SDK store
+passphrase in macOS Keychain, Windows Credential Manager or Linux Secret Service.
+A locked or unavailable store can prevent login. No plaintext fallback exists.
+
+Logout drops the local credential and attempts server revocation. If revocation
+fails or you forget a session locally, revoke the old device from another client.
+SQLite directories remain on disk. Treat application data, OS backups, crash
+reports and exported files as sensitive. Never attach them to an issue.

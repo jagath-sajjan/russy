@@ -36,3 +36,7 @@ been implemented.
 ## 2026-12-26 • M1 connectivity
 
 Expanded matrix-service (config, client, lib, manifest and lockfile) using the existing URL dependency and empty modules. SDK 0.21 handles discovery and versions. Explicit URLs bypass discovery. HTTPS only with no HTTP redirects, so use the final endpoint for redirecting services. Local validation, mock discovery and non-Matrix rejection passed. The ignored public test resolved matrix.org to https://matrix-client.matrix.org/ and returned versions through 1.17 and feature flags. Account-specific capabilities still require login. The standard gate in this log means formatting, both workspace checks, locked tests and strict all-target Clippy.
+
+## 2026-12-26 • M2 authentication
+
+Added auth.rs, shared fixture.rs, module exports, keyring and SSO dependencies, lockfile and SECURITY.md. Matrix password and SSO options come from /login. Blocking credential operations run off the UI thread. Tests passed for login discovery, rejection with sanitized errors, in-memory session restoration and server logout. Browser handoff, keychain access, persistent restoration and revocation need a local account smoke test. No native OAuth or refresh flow. Failed attempts can leave unused SQLite directories.

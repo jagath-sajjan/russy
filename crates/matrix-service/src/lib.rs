@@ -1,5 +1,8 @@
+pub mod auth;
 pub mod client;
 mod config;
+#[cfg(test)]
+mod fixture;
 pub fn add(left: u64, right: u64) -> u64 {
     left + right
 }
