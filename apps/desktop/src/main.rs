@@ -1,14 +1,12 @@
+mod compose;
+use compose::{Draft, Intent};
 mod avatars;
 mod design;
 mod history;
 mod icons;
 mod view;
 use client_core::Section;
-use iced::{
-    Size, Task,
-    futures::StreamExt,
-    widget::{Id, operation},
-};
+use iced::{Size, Task, futures::StreamExt, widget::operation};
 use matrix_sdk::Client;
 use matrix_service::community::{self, Change, Member};
 use matrix_service::{
@@ -62,6 +60,9 @@ enum Panel {
 
 #[derive(Clone)]
 enum Menu {
+    Message,
+    Remove(ItemId),
+    Emoji(Option<ItemId>),
     Community,
     Channel(String),
     Room,
@@ -108,9 +109,14 @@ enum Msg {
     Avatar(u64, String, Option<iced::widget::image::Handle>),
     Accept,
     TypingSent,
-    Draft(String),
+    Draft(iced::widget::text_editor::Action),
+    Cancel,
+    Insert(String),
+    For(ItemId, Intent),
+    Rights(u64, community::Rights),
+    ToggleEnter,
     Send,
-    Sent(u64, Outcome<()>),
+    Sent(u64, String, Outcome<()>),
     More,
     History(u64, Outcome<bool>),
     Latest,
@@ -119,11 +125,9 @@ enum Msg {
     Jump(ItemId),
     Newer,
     SelectText(ItemId, iced::widget::text_editor::Action),
-    Reply,
-    Edit,
-    Redact,
+
     Act(Action),
-    Retry,
+
     Done(u64, Outcome<()>),
     Attach,
     Save,
@@ -183,15 +187,14 @@ struct App {
     poll: Option<iced::task::Handle>,
     typing: String,
     last_notice: Option<Instant>,
-    draft: String,
-    sending: bool,
+    draft: Draft,
+    drafts: std::collections::HashMap<String, Draft>,
+    newline: bool,
+    rights: community::Rights,
     loading: bool,
     end: bool,
     back: usize,
     picked: Option<ItemId>,
-    reply: Option<ItemId>,
-    edit: Option<ItemId>,
-    confirm: bool,
 }
 
 impl App {
@@ -222,6 +225,8 @@ impl App {
     }
 
     fn clear_room(&mut self) {
+        self.stash();
+        self.rights = Default::default();
         self.generation += 1;
         self.field.clear();
         self.members.clear();
@@ -235,15 +240,14 @@ impl App {
         self.selected.clear();
         self.lines.clear();
         self.history = Default::default();
-        self.draft.clear();
+
         self.secret.clear();
         self.typing.clear();
         self.picked = None;
-        self.edit = None;
-        self.reply = None;
+
         self.back = 0;
         self.loading = false;
-        self.sending = false;
+
         self.end = false;
         self.panel = Panel::Chat;
         self.notice = "";
@@ -288,6 +292,7 @@ impl App {
                 self.menu = None;
                 if self.selected != id {
                     self.clear_room();
+                    self.draft = self.drafts.remove(&id).unwrap_or_default();
                     self.selected = id;
                 }
                 return self.update(Msg::Show(Panel::Room));
@@ -434,6 +439,7 @@ impl App {
             Msg::Select(id) => {
                 self.clear_room();
                 self.hidden = self.narrow();
+                self.draft = self.drafts.remove(&id).unwrap_or_default();
                 self.selected = id;
                 if let Some(c) = self.current() {
                     if c.invited || c.space {
@@ -442,7 +448,12 @@ impl App {
                         let g = self.generation;
                         let room = c.room.clone();
                         self.loading = true;
-                        return Task::perform(chat::open(room), move |r| Msg::Opened(g, r));
+                        return Task::batch([
+                            Task::perform(community::rights(room.clone()), move |r| {
+                                Msg::Rights(g, r)
+                            }),
+                            Task::perform(chat::open(room), move |r| Msg::Opened(g, r)),
+                        ]);
                     }
                 }
             }
@@ -495,71 +506,14 @@ impl App {
                     self.picked = Some(id);
                 }
             }
-            Msg::Draft(v) if !self.sending => {
-                self.draft = v;
-                let active = !self.draft.is_empty();
-                if let Some(t) = self.timeline.clone()
-                    && (!active || self.last_notice.is_none_or(|i| i.elapsed().as_secs() >= 4))
-                {
-                    self.last_notice = active.then(Instant::now);
-                    return Task::perform(
-                        async move {
-                            let _ = t.room().typing_notice(active).await;
-                        },
-                        |_| Msg::TypingSent,
-                    );
-                }
-            }
-            Msg::Send if !self.sending && !self.draft.trim().is_empty() => {
-                if let Some(t) = self.timeline.clone() {
-                    self.sending = true;
-                    self.notice = "";
-                    let body = self.draft.clone();
-                    let edit = self.edit.clone();
-                    let reply = self.reply.clone();
-                    return Task::perform(
-                        async move {
-                            if let Some(id) = edit {
-                                chat::act(t.clone(), Action::Edit(id, body)).await
-                            } else if let Some(id) = reply {
-                                chat::act(t.clone(), Action::Reply(id, body)).await
-                            } else {
-                                chat::send(t.clone(), body).await
-                            }
-                        },
-                        move |r| Msg::Sent(g, r),
-                    );
-                }
-            }
-            Msg::Sent(n, r) if n == g => {
-                self.sending = false;
-                match r {
-                    Err(e) => self.notice = e,
-                    Ok(()) => {
-                        self.draft.clear();
-                        self.edit = None;
-                        self.reply = None;
-                        self.picked = None;
-                        self.back = 0;
-                        self.history.away = false;
-                        self.history.new = 0;
-                        self.prepare_page();
-                        self.last_notice = None;
-                        if let Some(t) = self.timeline.clone() {
-                            return Task::batch([
-                                bottom(),
-                                Task::perform(
-                                    async move {
-                                        let _ = t.room().typing_notice(false).await;
-                                    },
-                                    |_| Msg::TypingSent,
-                                ),
-                            ]);
-                        }
-                    }
-                }
-            }
-
+            Msg::Draft(_)
+            | Msg::Send
+            | Msg::Sent(..)
+            | Msg::For(..)
+            | Msg::Insert(_)
+            | Msg::Cancel => return self.compose(msg),
+            Msg::Rights(n, r) if n == g => self.rights = r,
+            Msg::ToggleEnter => self.newline = !self.newline,
             Msg::More if !self.loading => {
                 if client_core::page(self.lines.len(), self.back).start > 0 {
                     self.back = (self.back + 50).min(self.lines.len().saturating_sub(60));
@@ -588,31 +542,7 @@ impl App {
                 self.prepare_page();
                 return bottom();
             }
-            Msg::Pick(id) => {
-                self.picked = Some(id);
-                self.confirm = false;
-            }
-            Msg::Reply => {
-                self.reply = self.picked.take();
-                self.edit = None;
-                return operation::focus(Id::new("composer"));
-            }
-            Msg::Edit => {
-                if let Some(line) = self.picked()
-                    && line.editable
-                {
-                    self.draft = line.body.clone();
-                    self.edit = self.picked.take();
-                    self.reply = None;
-                    return operation::focus(Id::new("composer"));
-                }
-            }
-            Msg::Redact => self.confirm = true,
-            Msg::Retry => {
-                if let (Some(t), Some(id)) = (self.timeline.clone(), self.picked.take()) {
-                    return Task::perform(chat::retry(t, id), move |r| Msg::Done(g, r));
-                }
-            }
+            Msg::Pick(id) => self.picked = Some(id),
             Msg::Act(action) => {
                 self.menu = None;
                 self.picked = None;
@@ -793,6 +723,9 @@ impl App {
                     self.selected.clear();
                 }
             }
+            Msg::Back if self.draft.reply.is_some() || self.draft.edit.is_some() => {
+                return self.compose(Msg::Cancel);
+            }
             Msg::Back if self.find => {
                 self.find = false;
                 self.query.clear();
@@ -803,10 +736,6 @@ impl App {
                 self.secret.clear();
                 self.notice = "";
                 self.picked = None;
-                self.reply = None;
-                if self.edit.take().is_some() {
-                    self.draft.clear()
-                }
             }
             _ => {}
         }
@@ -825,12 +754,13 @@ mod tests {
     fn reset_drops_private_state_and_ignores_old_updates() {
         let mut app = App {
             secret: "input".into(),
-            draft: "draft".into(),
+            draft: Draft::default(),
             ..Default::default()
         };
+        app.draft.content = iced::widget::text_editor::Content::with_text("draft");
         app.reset();
         let _ = app.update(Msg::Typing(0, "old".into()));
-        assert!(app.secret.is_empty() && app.draft.is_empty() && app.typing.is_empty());
+        assert!(app.secret.is_empty() && app.draft.content.is_empty() && app.typing.is_empty());
         assert!(!format!("{:?}", Msg::Secret("input".into())).contains("input"));
     }
 }

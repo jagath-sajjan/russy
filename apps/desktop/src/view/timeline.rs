@@ -248,9 +248,17 @@ impl App {
                     RADIUS,
                 )
             });
-        mouse_area(region)
+        let base = mouse_area(region)
             .on_press(Msg::Pick(l.id.clone()))
-            .on_right_press(Msg::Pick(l.id.clone()))
-            .into()
+            .on_right_press(Msg::For(l.id.clone(), Intent::Menu));
+        let tools = container(self.tools(l, false))
+            .height(Fill)
+            .width(Fill)
+            .style(move |_| surface(p.accent.scale_alpha(0.035), RADIUS));
+        if active {
+            stack![base, tools].into()
+        } else {
+            hover(base, tools)
+        }
     }
 }

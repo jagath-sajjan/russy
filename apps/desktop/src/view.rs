@@ -1,3 +1,5 @@
+mod actions;
+mod composer;
 mod selectable;
 mod timeline;
 use super::*;
@@ -128,7 +130,7 @@ impl App {
             row![title("Account"),space::horizontal(),minor("Close",Msg::Back)],
             text(client.user_id().map_or("",|u|u.as_str())),text(client.homeserver().to_string()),
             title("Appearance"),minor(if self.appearance.resolve(self.system){"Use dark theme"}else{"Use light theme"},Msg::Theme),
-            title("Device & security"),text(format!("Device   {}",client.device_id().map_or("",|d|d.as_str()))),
+            minor(if self.newline{"Enter inserts a line"}else{"Enter sends"},Msg::ToggleEnter),title("Device & security"),text(format!("Device   {}",client.device_id().map_or("",|d|d.as_str()))),
             text(&self.security),text("Interactive device verification is unavailable. Use an existing recovery key to restore secrets.").size(LABEL),
             text_input("Recovery key",&self.secret).secure(true).on_input(Msg::Secret).padding(10),
             row![button("Recover keys").on_press_maybe((!self.secret.is_empty()).then_some(Msg::Recover)),minor("Enable backup",Msg::Backup),minor("Refresh",Msg::Show(Panel::Account))].spacing(SM),
@@ -279,72 +281,6 @@ impl App {
             return body.into();
         }
         body = body.push(self.timeline_view());
-        if let Some(l) = self.picked() {
-            let mut actions = row![minor("Close", Msg::Back)].spacing(5);
-            if l.delivery == Delivery::Failed {
-                actions = actions.push(minor("Retry", Msg::Retry))
-            }
-            if matches!(l.id, ItemId::EventId(_)) {
-                actions = actions.push(minor("Reply", Msg::Reply)).push(minor(
-                    "+1",
-                    Msg::Act(Action::React(l.id.clone(), "👍".into())),
-                ));
-                if l.editable && l.media.is_none() {
-                    actions = actions.push(minor("Edit", Msg::Edit))
-                }
-                if l.media.is_some() {
-                    actions = actions.push(minor("Save", Msg::Save))
-                }
-                if l.own {
-                    actions = if self.confirm {
-                        actions.push(
-                            button("Confirm")
-                                .style(control(Kind::Danger))
-                                .on_press(Msg::Act(Action::Redact(l.id.clone()))),
-                        )
-                    } else {
-                        actions.push(minor("Remove", Msg::Redact))
-                    };
-                }
-            }
-            body = body.push(actions.wrap())
-        }
-        if self.reply.is_some() || self.edit.is_some() {
-            body = body.push(
-                row![
-                    text(if self.reply.is_some() {
-                        "Replying"
-                    } else {
-                        "Editing"
-                    }),
-                    minor("Cancel", Msg::Back)
-                ]
-                .spacing(10),
-            )
-        }
-        if !self.typing.is_empty() {
-            body = body.push(text(format!("{} typing…", self.typing)).size(CAPTION))
-        }
-        let composer = text_input("Write a message", &self.draft)
-            .style(input)
-            .id("composer")
-            .padding(12)
-            .on_input(Msg::Draft)
-            .on_submit(Msg::Send);
-        body.push(
-            row![
-                minor("File", Msg::Attach),
-                composer,
-                button("Send")
-                    .style(control(Kind::Primary))
-                    .padding(12)
-                    .on_press_maybe(
-                        (!self.sending && !self.draft.trim().is_empty()).then_some(Msg::Send)
-                    )
-            ]
-            .spacing(SM)
-            .align_y(Center),
-        )
-        .into()
+        body.push(self.composer()).into()
     }
 }

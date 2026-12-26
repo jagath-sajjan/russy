@@ -179,3 +179,28 @@ pub async fn discover(client: Client, term: String) -> Outcome<Vec<(String, Stri
         })
         .collect())
 }
+
+/// Cached membership capabilities. The server still authorizes each operation.
+#[derive(Clone, Copy, Default)]
+pub struct Rights {
+    pub send: bool,
+    pub react: bool,
+    pub own: bool,
+    pub others: bool,
+    pub invite: bool,
+    pub topic: bool,
+}
+pub async fn rights(room: Room) -> Rights {
+    use matrix_sdk::ruma::events::MessageLikeEventType;
+    let Ok(Some(me)) = room.get_member_no_sync(room.own_user_id()).await else {
+        return Rights::default();
+    };
+    Rights {
+        send: me.can_send_message(MessageLikeEventType::RoomMessage),
+        react: me.can_send_message(MessageLikeEventType::Reaction),
+        own: me.can_redact_own(),
+        others: me.can_redact_other(),
+        invite: me.can_invite(),
+        topic: me.can_send_state(StateEventType::RoomTopic),
+    }
+}

@@ -44,3 +44,10 @@ The SDK read marker splits groups, as do replies, local date changes and
 five-minute gaps. A selectable read-only body passes wheel input to the parent.
 Search returns the newest 60 matching loaded events. A reply or result opens
 a page ending at the referenced message.
+
+Hover and selection overlay the message tools. Right-click opens labeled
+actions. Membership capabilities gate reply, reaction and redaction. Removal
+requires confirmation. The editor supports Enter to send, Shift+Enter to
+insert a newline and configurable Enter behavior. Drafts and edit backups are
+in-memory and scoped to room and session. Completion tracks the originating
+room even after navigation.

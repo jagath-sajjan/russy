@@ -77,6 +77,24 @@ impl App {
         let p = self.colors();
         let mut options = column![].spacing(XS);
         match menu {
+            Menu::Message => {
+                if let Some(line) = self.picked() {
+                    return self.tools(line, true);
+                }
+            }
+            Menu::Emoji(id) => return self.picker(id.as_ref()),
+            Menu::Remove(id) => {
+                options = options
+                    .push(title("Remove message?"))
+                    .push(text("This cannot be undone."))
+                    .push(
+                        button("Remove")
+                            .style(control(Kind::Danger))
+                            .padding(SM)
+                            .on_press(Msg::Act(Action::Redact(id.clone()))),
+                    );
+            }
+
             Menu::Community => {
                 if let Some(space) = self.parent() {
                     options = options.push(entry(

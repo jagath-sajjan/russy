@@ -20,6 +20,16 @@ pub enum Icon {
     Check,
     Lock,
     Alert,
+    Reply,
+    Smile,
+    Edit,
+    Copy,
+    Trash,
+    Download,
+    Retry,
+    Link,
+    Clip,
+    Send,
 }
 type Glyphs = HashMap<(Icon, [u8; 4]), Handle>;
 thread_local! {static GLYPHS:RefCell<Glyphs>=RefCell::new(HashMap::new());}
@@ -44,6 +54,67 @@ impl Icon {
             };
         }
         match self {
+            Reply => {
+                line!(10, 5, 3, 12, 10, 19);
+                line!(3, 12, 14, 12);
+                path.quad_to(21., 12., 21., 19.);
+            }
+            Smile => {
+                ring!(12, 12, 9);
+                line!(9, 9, 9, 10);
+                line!(15, 9, 15, 10);
+                line!(8, 14, 9, 15);
+                path.quad_to(12., 18., 16., 14.);
+            }
+            Edit => {
+                line!(4, 15, 16, 3, 21, 8, 9, 20, 3, 21, 4, 15);
+                line!(13, 6, 18, 11);
+            }
+            Copy => {
+                line!(8, 8, 20, 8, 20, 21, 8, 21, 8, 8);
+                line!(15, 4, 15, 3, 3, 3, 3, 15, 4, 15);
+            }
+            Trash => {
+                line!(3, 6, 21, 6);
+                line!(6, 6, 7, 21, 17, 21, 18, 6);
+                line!(9, 6, 9, 3, 15, 3, 15, 6);
+                line!(10, 10, 10, 17);
+                line!(14, 10, 14, 17);
+            }
+            Download => {
+                line!(12, 3, 12, 16);
+                line!(7, 11, 12, 16, 17, 11);
+                line!(4, 16, 4, 21, 20, 21, 20, 16);
+            }
+            Retry => {
+                line!(3, 4, 3, 10, 9, 10);
+                path.move_to(3., 10.);
+                path.cubic_to(6., 0., 21., 1., 21., 12.);
+                path.cubic_to(21., 22., 8., 24., 4., 16.);
+            }
+            Link => {
+                line!(9, 15, 15, 9);
+                line!(6, 11, 4, 13);
+                path.cubic_to(-1., 18., 6., 25., 11., 20.);
+                line!(11, 20, 13, 18);
+                line!(11, 6, 13, 4);
+                path.cubic_to(18., -1., 25., 6., 20., 11.);
+                line!(20, 11, 18, 13);
+            }
+
+            Clip => {
+                line!(20, 10, 10, 20);
+                path.cubic_to(4., 26., -2., 17., 4., 12.);
+                line!(4, 12, 13, 3);
+                path.cubic_to(17., -1., 23., 5., 19., 9.);
+                line!(19, 9, 10, 18);
+                path.cubic_to(8., 20., 5., 17., 7., 15.);
+                line!(7, 15, 15, 7);
+            }
+            Send => {
+                line!(3, 4, 22, 12, 3, 20, 6, 12, 3, 4);
+                line!(6, 12, 15, 12);
+            }
             Brand => {
                 line!(4, 20, 4, 5);
                 path.quad_to(4., 3., 6., 3.);

@@ -1,0 +1,147 @@
+use super::*;
+use iced::{
+    keyboard::{Key, key::Named},
+    widget::{column, text_editor},
+};
+impl App {
+    pub(super) fn composer(&self) -> View<'_> {
+        let p = self.colors();
+        let mut body = column![].spacing(XS);
+        if let Some(id) = self.draft.edit.as_ref().or(self.draft.reply.as_ref()) {
+            let line = self.lines.iter().find(|l| l.id == *id);
+            let label = if self.draft.edit.is_some() {
+                "Editing message".into()
+            } else {
+                format!(
+                    "Replying to {}",
+                    line.map_or("earlier message", |l| &l.name)
+                )
+            };
+            let excerpt = line
+                .map(|l| {
+                    format!(
+                        "{}{}",
+                        if l.media.is_some() {
+                            "Attachment · "
+                        } else {
+                            ""
+                        },
+                        short(&l.body, 76)
+                    )
+                })
+                .unwrap_or_default();
+            body = body.push(
+                row![
+                    column![
+                        text(label).size(LABEL).font(BOLD).color(p.accent),
+                        text(excerpt).size(CAPTION).color(p.secondary)
+                    ]
+                    .width(Fill),
+                    action(Icon::Close, "Cancel · Esc", Msg::Cancel, p)
+                ]
+                .align_y(Center),
+            );
+        }
+        if !self.typing.is_empty() {
+            body = body.push(
+                text(format!("{} typing…", self.typing))
+                    .size(CAPTION)
+                    .color(p.muted),
+            );
+        }
+        let send_key = !self.newline;
+        let enabled = self.rights.send && !self.draft.sending;
+        let placeholder = if !self.rights.send {
+            "Read-only channel"
+        } else if self.draft.sending {
+            "Sending…"
+        } else {
+            "Write a message…"
+        };
+        let editor = text_editor(&self.draft.content)
+            .id("composer")
+            .placeholder(placeholder)
+            .padding([SM, XS])
+            .height(iced::Shrink)
+            .max_height(135)
+            .size(BODY)
+            .font(SANS)
+            .style(|t, status| {
+                let p = tokens(t);
+                let focus = matches!(status, text_editor::Status::Focused { .. });
+                text_editor::Style {
+                    background: iced::Color::TRANSPARENT.into(),
+                    border: iced::Border::default()
+                        .width(1)
+                        .rounded(RADIUS)
+                        .color(if focus {
+                            p.accent
+                        } else {
+                            iced::Color::TRANSPARENT
+                        }),
+                    placeholder: p.muted,
+                    value: p.text,
+                    selection: p.accent.scale_alpha(0.3),
+                }
+            })
+            .key_binding(move |press| {
+                if matches!(press.status, text_editor::Status::Focused { .. })
+                    && press.key == Key::Named(Named::Enter)
+                {
+                    return Some(
+                        if !press.modifiers.shift() && (send_key || press.modifiers.command()) {
+                            text_editor::Binding::Custom(Msg::Send)
+                        } else {
+                            text_editor::Binding::Enter
+                        },
+                    );
+                }
+                text_editor::Binding::from_key_press(press)
+            });
+        let editor = if enabled {
+            editor.on_action(Msg::Draft)
+        } else {
+            editor
+        };
+        let mut composer = row![].spacing(XS).align_y(Center).padding(SM);
+        if enabled && self.draft.edit.is_none() && self.draft.reply.is_none() {
+            composer = composer.push(action(Icon::Clip, "Attach a file", Msg::Attach, p));
+        }
+        composer = composer.push(editor);
+        if enabled {
+            composer = composer.push(action(
+                Icon::Smile,
+                "Insert emoji",
+                Msg::Menu(Menu::Emoji(None)),
+                p,
+            ));
+        }
+        let ready = enabled && self.draft.ready();
+        let send = tip(
+            button(
+                container(glyph(
+                    if self.draft.sending {
+                        Icon::More
+                    } else {
+                        Icon::Send
+                    },
+                    if ready { p.on_accent } else { p.disabled },
+                    ICON,
+                ))
+                .center(HIT),
+            )
+            .padding(0)
+            .style(control(Kind::Primary))
+            .on_press_maybe(ready.then_some(Msg::Send)),
+            if self.draft.sending {
+                "Sending…"
+            } else if send_key {
+                "Send · Enter"
+            } else {
+                "Send · Ctrl / ⌘ + Enter"
+            },
+        );
+        body = body.push(container(composer.push(send)).style(move |_| surface(p.raised, MD)));
+        container(body).padding([SM, LG]).into()
+    }
+}
