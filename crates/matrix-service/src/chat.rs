@@ -24,6 +24,10 @@ pub struct Line {
     pub time: u64,
     pub delivery: Delivery,
     pub receipts: usize,
+    pub edited: bool,
+    pub editable: bool,
+    pub reply: Option<String>,
+    pub reactions: String,
 }
 
 fn line(item: &EventTimelineItem) -> Option<Line> {
@@ -44,6 +48,15 @@ fn line(item: &EventTimelineItem) -> Option<Line> {
     };
     Some(Line {
         id: item.identifier(),
+        edited: content.as_message().is_some_and(|m| m.is_edited()),
+        editable: item.is_editable(),
+        reply: content.in_reply_to().map(|d| d.event_id.to_string()),
+        reactions: item
+            .reactions()
+            .iter()
+            .map(|(key, users)| format!("{key} {}", users.len()))
+            .collect::<Vec<_>>()
+            .join("  "),
         sender: item.sender().to_string(),
         body,
         own: item.is_own(),
@@ -118,6 +131,73 @@ pub async fn older(timeline: Arc<Timeline>) -> Outcome<bool> {
         .map_err(|_| "History unavailable. Check connection.")
 }
 
+use matrix_sdk::{
+    room::edit::EditedContent,
+    ruma::{
+        api::client::receipt::create_receipt::v3::ReceiptType,
+        events::room::message::RoomMessageEventContentWithoutRelation as Text,
+    },
+};
+
+#[derive(Clone)]
+pub enum Action {
+    Reply(ItemId, String),
+    Edit(ItemId, String),
+    Redact(ItemId),
+    React(ItemId, String),
+    Read,
+}
+
+pub async fn act(t: Arc<Timeline>, action: Action) -> Outcome<()> {
+    match action {
+        Action::Reply(ItemId::EventId(id), body) => t
+            .send_reply(Text::text_plain(body), id)
+            .await
+            .map(|_| ())
+            .map_err(|_| "Reply failed."),
+        Action::Reply(..) => Err("Wait for the original message to send."),
+        Action::Edit(id, body) => t
+            .edit(&id, EditedContent::RoomMessage(Text::text_plain(body)))
+            .await
+            .map_err(|_| "Could not edit message."),
+        Action::Redact(id) => t
+            .redact(&id, None)
+            .await
+            .map_err(|_| "Could not remove message."),
+        Action::React(id, key) => t
+            .toggle_reaction(&id, &key)
+            .await
+            .map(|_| ())
+            .map_err(|_| "Could not change reaction."),
+        Action::Read => t
+            .mark_as_read(ReceiptType::Read)
+            .await
+            .map(|_| ())
+            .map_err(|_| "Could not send receipt."),
+    }
+}
+
+pub fn typing(room: Room) -> impl Stream<Item = String> {
+    let (guard, rx) = room.subscribe_to_typing_notifications();
+    futures_util::stream::unfold((guard, rx), |(guard, mut rx)| async move {
+        loop {
+            match rx.recv().await {
+                Ok(users) => {
+                    let names = users
+                        .iter()
+                        .take(3)
+                        .map(|u| u.localpart())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    return Some((names, (guard, rx)));
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+                Err(_) => continue,
+            }
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,6 +230,8 @@ mod tests {
         let mut stream = Box::pin(watch(t.clone()).await);
         let first = stream.next().await.unwrap();
         assert_eq!(first.iter().filter(|i| i.body == "incoming").count(), 1);
+        assert!(first[0].reactions.is_empty());
+        assert!(!first[0].editable);
         assert!(send(t.clone(), " ".into()).await.is_err());
         send(t.clone(), "outgoing".into()).await.unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(5), async {

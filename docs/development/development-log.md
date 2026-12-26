@@ -48,3 +48,7 @@ Added sync.rs and module export. Single SDK polls use persisted tokens and throt
 ## 2026-12-26 • M4 timelines
 
 Added chat.rs, matrix-sdk-ui and futures-util, module and lock updates. A mock /sync to timeline to send queue integration test passed, including blank message rejection, one incoming item and a successful outgoing echo. Uses SDK pagination and retries. Snapshot projection limits the display to 500 messages per open room. Memory use inside SDK caches and offline queue replay still need measurement.
+
+## 2026-12-26 • M4 interactions
+
+Expanded chat.rs with SDK replies, edits, redaction, reactions, read receipts and typing streams. Standard gate and incoming editability and reaction assertions passed. Mutations still need interoperable client testing.
