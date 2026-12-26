@@ -84,3 +84,7 @@ Added scripts/package.py, native CI archive steps, changelog, installation guide
 ## 2026-12-26 • Queue recovery and polling
 
 Updated auth, sync, chat and the SQLite regression test in matrix-service, README and architecture overview. Added a 250 ms delay between successful polls. Pause sends during restore and logout and re-enable SDK queues after initial sync or reconnection. The standard gate passed. Verified cached text, queued local echo, sync-token reuse and a single upload of the queued message after SQLite restart against loopback. The maintainer reported a successful macOS smoke test on the earlier build. Real-network disconnects still need testing.
+
+## 2026-12-26 • Incremental updates and encrypted transport
+
+Added three loopback regressions in matrix-service/src/fixture.rs. Live timeline updates deduplicate a repeated message and apply an edit, reaction and reply. The SDK sent a Megolm event with no plaintext message request, and an encrypted attachment upload, event decryption and download reproduced the input bytes. The mock specifically matches the media upload endpoint. Standard gate passed with 21 tests and one opt-in discovery test. These single-device fixtures do not verify cross-device key sharing or recovery.

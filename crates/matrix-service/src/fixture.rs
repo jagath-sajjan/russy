@@ -121,3 +121,194 @@ async fn sqlite_restores_room_and_device_without_another_sync() {
     .await
     .unwrap();
 }
+
+async fn sync_response(
+    server: &MockServer,
+    batch: &str,
+    state: serde_json::Value,
+    events: serde_json::Value,
+) {
+    Mock::given(path_regex(".*/sync"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "next_batch":batch,
+            "rooms":{"join":{"!live:example.org":{
+                "state":{"events":state},
+                "timeline":{"events":events}
+            }}}
+        })))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn live_changes_deduplicate_and_apply_relations() {
+    use crate::{
+        chat,
+        sync::{Connection, poll},
+    };
+    let (server, client) = logged_in().await;
+    let message = json!({
+        "event_id":"$first","sender":"@other:example.org","type":"m.room.message",
+        "origin_server_ts":10,"content":{"msgtype":"m.text","body":"before"}
+    });
+    sync_response(&server, "one", json!([]), json!([message])).await;
+    let (_, mut rooms) = poll(client.clone(), Connection::Starting).await;
+    let t = chat::open(rooms.remove(0).room).await.unwrap();
+    let mut stream = Box::pin(chat::watch(t).await);
+    assert_eq!(stream.next().await.unwrap()[0].body, "before");
+    sync_response(&server,"two",json!([]),json!([
+        message,
+        {"event_id":"$edit","sender":"@other:example.org","type":"m.room.message","origin_server_ts":11,
+         "content":{"msgtype":"m.text","body":"* after","m.new_content":{"msgtype":"m.text","body":"after"},
+                    "m.relates_to":{"rel_type":"m.replace","event_id":"$first"}}},
+        {"event_id":"$reaction","sender":"@me:example.org","type":"m.reaction","origin_server_ts":12,
+         "content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$first","key":"yes"}}},
+        {"event_id":"$reply","sender":"@other:example.org","type":"m.room.message","origin_server_ts":13,
+         "content":{"msgtype":"m.text","body":"reply","m.relates_to":{"m.in_reply_to":{"event_id":"$first"}}}}
+    ])).await;
+    assert_eq!(poll(client, Connection::Online).await.0, Connection::Online);
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while let Some(lines) = stream.next().await {
+            if lines.iter().any(|line| line.body == "reply") {
+                assert_eq!(lines.len(), 2);
+                assert!(lines[0].edited);
+                assert_eq!(lines[0].body, "after");
+                assert_eq!(lines[0].reactions, "yes 1");
+                assert_eq!(lines[1].reply.as_deref(), Some("$first"));
+                return;
+            }
+        }
+        panic!("stream closed before incremental sync")
+    })
+    .await
+    .unwrap();
+}
+
+async fn encrypted_room() -> (MockServer, Client, std::sync::Arc<crate::chat::Timeline>) {
+    use crate::{
+        chat,
+        sync::{Connection, poll},
+    };
+    let (server, client) = logged_in().await;
+    sync_response(
+        &server,
+        "initial",
+        json!([{
+            "event_id":"$encryption","sender":"@me:example.org","type":"m.room.encryption",
+            "origin_server_ts":1,"state_key":"","content":{"algorithm":"m.megolm.v1.aes-sha2"}
+        }]),
+        json!([]),
+    )
+    .await;
+    Mock::given(path_regex(".*/members"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"chunk":[]})))
+        .mount(&server)
+        .await;
+    Mock::given(path_regex(".*/keys/query"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"device_keys":{}})))
+        .mount(&server)
+        .await;
+    Mock::given(path_regex(".*/send/m.room.message/.*"))
+        .respond_with(ResponseTemplate::new(400))
+        .expect(0)
+        .mount(&server)
+        .await;
+    Mock::given(path_regex(".*/send/m.room.encrypted/.*"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id":"$secret"})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (_, mut rooms) = poll(client.clone(), Connection::Starting).await;
+    let room = rooms.remove(0).room;
+    assert!(room.encryption_state().is_encrypted());
+    let t = chat::open(room).await.unwrap();
+    (server, client, t)
+}
+
+#[tokio::test]
+async fn encrypted_send_does_not_fall_back_to_plaintext() {
+    use crate::chat;
+    let (server, _client, t) = encrypted_room().await;
+    let mut stream = Box::pin(chat::watch(t.clone()).await);
+    let marker = uuid::Uuid::new_v4().to_string();
+    chat::send(t.clone(), marker.clone()).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while let Some(lines) = stream.next().await {
+            if let Some(line) = lines.iter().find(|l| l.own) {
+                assert_ne!(line.delivery, chat::Delivery::Failed);
+                if line.delivery == chat::Delivery::Sent {
+                    return;
+                }
+            }
+        }
+        panic!("stream closed before encrypted delivery")
+    })
+    .await
+    .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let encrypted = requests
+        .iter()
+        .find(|r| r.url.path().contains("/send/m.room.encrypted/"))
+        .unwrap();
+    let body: serde_json::Value = encrypted.body_json().unwrap();
+    assert_eq!(body["algorithm"], "m.megolm.v1.aes-sha2");
+    assert!(body["ciphertext"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(!body.to_string().contains(&marker));
+}
+
+#[tokio::test]
+async fn encrypted_file_round_trip() {
+    use crate::media;
+    use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
+    let (server, _client, t) = encrypted_room().await;
+    Mock::given(path_regex(".*/config"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"m.upload.size":5242880})))
+        .mount(&server)
+        .await;
+    Mock::given(path_regex(".*/media/v3/upload$"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"content_uri":"mxc://example.org/attachment"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("test.bin");
+    let bytes = uuid::Uuid::new_v4().into_bytes();
+    tokio::fs::write(&source, bytes).await.unwrap();
+    media::upload(t.clone(), source).await.unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    let upload = requests
+        .iter()
+        .find(|r| r.url.path().ends_with("/media/v3/upload"))
+        .unwrap();
+    assert!(upload.body != bytes);
+    let encrypted = requests
+        .iter()
+        .find(|r| r.url.path().contains("/send/m.room.encrypted/"))
+        .unwrap();
+    let event = serde_json::from_value(json!({
+        "event_id":"$secret","sender":"@me:example.org","type":"m.room.encrypted",
+        "origin_server_ts":4,"content":encrypted.body_json::<serde_json::Value>().unwrap()
+    }))
+    .unwrap();
+    let clear = t.room().decrypt_event(&event, None).await.unwrap();
+    let content: RoomMessageEventContent = clear.raw().get_field("content").unwrap().unwrap();
+    let file = media::source(&content.msgtype).unwrap();
+    assert!(matches!(
+        file,
+        matrix_sdk::ruma::events::room::MediaSource::Encrypted(_)
+    ));
+    Mock::given(path_regex(".*/download/example.org/attachment"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(upload.body.clone()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let saved = dir.path().join("export.bin");
+    media::download(t, file, saved.clone()).await.unwrap();
+    assert!(tokio::fs::read(saved).await.unwrap() == bytes);
+}
