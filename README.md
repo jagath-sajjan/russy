@@ -42,6 +42,8 @@ artifact zip first. Only use builds from a trusted checkout or workflow.
    when permitted. New rooms are unencrypted. Check the header before sending.
 4. Press Enter to send. Select a message for reply, +1 reaction, edit,
    removal, save or retry as applicable. Use File for uploads up to 20 MiB.
+   Cached messages can appear before sync finishes. Queued messages may be
+   sent automatically after reconnecting or restarting.
    Typing notifications are automatic. Mark read sends a public receipt.
 5. Use Details to see membership and change the topic. Account Settings
    includes themes, device trust, backup and recovery, and sign-out.

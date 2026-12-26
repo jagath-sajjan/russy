@@ -79,6 +79,8 @@ impl Connection {
     pub fn delay(self) -> Duration {
         match self {
             Self::Retry(n) => Duration::from_secs(1 << n.min(6)),
+            // sync_once doesn't apply the SDK's sync-loop throttle.
+            Self::Online => Duration::from_millis(250),
             _ => Duration::ZERO,
         }
     }
@@ -102,7 +104,14 @@ pub async fn poll(client: Client, state: Connection) -> (Connection, Vec<Channel
         .sync_once(SyncSettings::default().timeout(Duration::from_secs(25)))
         .await
     {
-        Ok(_) => (Connection::Online, rooms(&client).await),
+        Ok(_) => {
+            // Resume persisted requests only after sync refreshes room membership
+            // and encryption state. Permanently failed events still need Retry.
+            if state != Connection::Online {
+                client.send_queue().set_enabled(true).await;
+            }
+            (Connection::Online, rooms(&client).await)
+        }
         Err(e)
             if matches!(
                 e.client_api_error_kind(),
@@ -123,6 +132,8 @@ mod tests {
 
     #[test]
     fn capped_backoff() {
+        assert_eq!(Connection::Starting.delay(), Duration::ZERO);
+        assert!(Connection::Online.delay() >= Duration::from_millis(250));
         let mut state = Connection::Online;
         for secs in [2, 4, 8, 16, 32, 64, 64, 64] {
             state = state.failed();

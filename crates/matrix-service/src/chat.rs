@@ -109,10 +109,10 @@ pub async fn watch(timeline: Arc<Timeline>) -> impl Stream<Item = Vec<Line>> + u
 }
 
 pub async fn send(timeline: Arc<Timeline>, body: String) -> Outcome<()> {
-    crate::crypto::check(timeline.room()).await?;
     if body.trim().is_empty() {
         return Err("Write a message first.");
     }
+    crate::crypto::check(timeline.room()).await?;
     timeline
         .send(AnyMessageLikeEventContent::RoomMessage(
             RoomMessageEventContent::text_plain(body),

@@ -80,3 +80,7 @@ Added docs/architecture/calling.md from Element Call deployment and embedding gu
 ## 2026-12-26 • M9 local alpha packaging
 
 Added scripts/package.py, native CI archive steps, changelog, installation guide and updated verification roadmap. Standard gate passed with 18 tests and one opt-in public check. The first build overlapped community changes and had a stale service dependency. A clean invocation of the locked release build passed. Verified the extracted arm64 bundle with codesign and plutil. The first Launch Services process was no longer present at inspection. Launching the packaged executable directly produced a 1140 × 770 window. Live account smoke test, notarization and other desktop runtime checks pending. No release published.
+
+## 2026-12-26 • Queue recovery and polling
+
+Updated auth, sync, chat and the SQLite regression test in matrix-service, README and architecture overview. Added a 250 ms delay between successful polls. Pause sends during restore and logout and re-enable SDK queues after initial sync or reconnection. The standard gate passed. Verified cached text, queued local echo, sync-token reuse and a single upload of the queued message after SQLite restart against loopback. The maintainer reported a successful macOS smoke test on the earlier build. Real-network disconnects still need testing.

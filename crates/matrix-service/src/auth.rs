@@ -109,6 +109,7 @@ pub async fn restore() -> Outcome<Option<Client>> {
         return Ok(None);
     };
     let client = open(&data.url, data.folder, &data.passphrase).await?;
+    client.send_queue().set_enabled(false).await;
     client
         .restore_session(data.session)
         .await
@@ -195,6 +196,7 @@ pub async fn login(options: LoginOptions, method: Method) -> Outcome<Client> {
 
 /// False means the local credential was cleared but revocation was not confirmed.
 pub async fn logout(client: Client) -> Outcome<bool> {
+    client.send_queue().set_enabled(false).await;
     forget().await?;
     Ok(matches!(
         tokio::time::timeout(Duration::from_secs(15), client.matrix_auth().logout()).await,

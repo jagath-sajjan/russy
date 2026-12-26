@@ -13,6 +13,9 @@ media. Both libraries are independent of Iced.
 
 The client restores a single Matrix session and renders the cached room list
 before starting long polling. Only one sync request chain runs per session.
+After successful polls, Russy pauses for 250 ms to bound the request rate.
+Restored send queues resume after a successful sync. The SDK can then send
+queued events even when their rooms are closed.
 Transient errors preserve the last room list and delay retries up to 64 seconds.
 Unknown tokens stop the loop. The SDK manages event identity, local echoes,
 send queue storage and encrypted-room processing. Each active timeline update
