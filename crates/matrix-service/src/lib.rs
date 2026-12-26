@@ -3,6 +3,7 @@ pub mod client;
 mod config;
 #[cfg(test)]
 mod fixture;
+pub mod sync;
 pub fn add(left: u64, right: u64) -> u64 {
     left + right
 }

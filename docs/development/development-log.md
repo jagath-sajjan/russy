@@ -40,3 +40,7 @@ Expanded matrix-service (config, client, lib, manifest and lockfile) using the e
 ## 2026-12-26 • M2 authentication
 
 Added auth.rs, shared fixture.rs, module exports, keyring and SSO dependencies, lockfile and SECURITY.md. Matrix password and SSO options come from /login. Blocking credential operations run off the UI thread. Tests passed for login discovery, rejection with sanitized errors, in-memory session restoration and server logout. Browser handoff, keychain access, persistent restoration and revocation need a local account smoke test. No native OAuth or refresh flow. Failed attempts can leave unused SQLite directories.
+
+## 2026-12-26 • M3 sync
+
+Added sync.rs and module export. Single SDK polls use persisted tokens and throttling. The desktop must chain polls, keep cached rooms on transient errors and stop on token expiry. Joined and invited room metadata includes direct flags, avatar URIs, member and unread counts and Space links. Mock sync, expiry and backoff tests and the standard gate passed. Continuous scheduling and avatar rendering await desktop integration.
