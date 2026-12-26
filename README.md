@@ -1,97 +1,68 @@
 # Russy
 
-A free and open source decentralized community communication client.
+Russy is a native desktop Matrix client for community chat, built with Rust
+2024, Iced, Tokio and the official Matrix Rust SDK. Bring your own homeserver.
+There is no Russy account, backend or mandatory telemetry.
 
-## Overview
+**0.1.0-alpha.1** is experimental. Use a test account. Russy has not been
+security audited. No public release has been published by this build process.
 
-Russy aims to provide a modern alternative to centralized
-community communication platforms while preserving user
-privacy, interoperability, and freedom of infrastructure.
+## Install
 
-## Project Goals
+Build locally with a recent stable Rust toolchain. See the
+[platform prerequisites](docs/development/setup.md) and [security notes](SECURITY.md).
 
-- Decentralized communication.
-- Native desktop performance.
-- Low resource consumption.
-- End-to-end encrypted messaging.
-- Community and channel management.
-- Voice and video communication.
-- Cross platform compatibility.
-- No advertisements or mandatory telemetry.
-- Compatibility with the Matrix ecosystem.
+    cargo run --locked -p desktop
+    cargo build --release --locked -p desktop
+    python3 scripts/package.py
 
-## Development Status
+Packaging needs Python 3.11 or newer. The archive appears in target/dist.
+GitHub Actions also builds archives on native runners. Download the artifact
+for your OS and architecture from a successful run and extract the outer
+artifact zip first. Only use builds from a trusted checkout or workflow.
 
-Russy is currently in early development.
+- **macOS** — Extract the inner zip, move Russy.app to Applications and launch
+  it. Local signing is ad hoc. Distributed builds are not notarized. Build
+  from source if macOS blocks the downloaded bundle.
+- **Linux** — Extract the tarball to a new folder. Run ./bin/russy or install
+  bin/russy under ~/.local/bin and the desktop entry under
+  ~/.local/share/applications. Include ~/.local/bin on PATH.
+- **Windows** — Extract the inner zip and run Russy.exe. The executable has no
+  publisher signature. You can build with Cargo using the MSVC toolchain.
 
-The project is not yet suitable for production use.
-The goals listed above represent planned functionality,
-not currently implemented features.
+## Chat
 
-## Technology
+1. Enter a Matrix server name for discovery or its final HTTPS base URL.
+   Confirm the resolved host before choosing browser SSO or a password.
+2. Unlock the OS credential store if prompted. Restarting restores one device.
+   Do not run multiple copies against the same profile.
+3. Use **All**, **DM** or a Space in the left rail. Select a channel. Use
+   **Join or create** for a room alias, a server directory search or a new
+   private room or Space. Creating inside a selected Space links the child
+   when permitted. New rooms are unencrypted. Check the header before sending.
+4. Press Enter to send. Select a message for reply, +1 reaction, edit,
+   removal, save or retry as applicable. Use File for uploads up to 20 MiB.
+   Typing notifications are automatic. Mark read sends a public receipt.
+5. Use Details to see membership and change the topic. Account Settings
+   includes themes, device trust, backup and recovery, and sign-out.
+   Verify your backup elsewhere before signing out. Closing the window
+   keeps the session. Check active devices if server revocation fails.
 
-- Rust
-- Matrix Protocol
-- Matrix Rust SDK
-- Tokio
-- Cargo Workspaces
+## Limits
 
-## Repository Structure
+Password and Matrix SSO are supported where advertised. OAuth-only servers,
+SAS/QR verification, calls, local full-text search, advanced role editing and
+multi-account switching are unavailable. Only joined or invited Space children
+are listed. The timeline projects the newest 500 messages and draws up to 60
+per page. The member panel shows up to 200 members. Drafts and appearance
+settings are temporary. Switching channels discards the current draft.
+File downloads are buffered in RAM. SDK queue recovery, encryption, account
+flows and transfers require real-client testing before relying on them.
 
-| Directory | Purpose |
-| --- | --- |
-| `apps/desktop` | Desktop application |
-| `crates/client-core` | Application logic |
-| `crates/matrix-service` | Matrix integration |
-| `docs` | Project documentation |
-| `.github` | Repository automation |
+## Project
 
-## Building from Source
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Architecture](docs/architecture/overview.md) ·
+[Decisions](docs/architecture/decisions.md) · [Log](docs/development/development-log.md) ·
+[Contributing](CONTRIBUTING.md) · [Calling research](docs/architecture/calling.md)
 
-Requirements:
-
-- Rust stable
-- Cargo
-- Git
-
-Clone the repository:
-
-    git clone https://github.com/jagath-sajjan/russy.git
-    cd russy
-
-Build:
-
-    cargo build --workspace
-
-Test:
-
-    cargo test --workspace
-
-Run:
-
-    cargo run -p desktop
-
-## Documentation
-
-- [Architecture](docs/architecture/overview.md)
-- [Architecture Decisions](docs/architecture/decisions.md)
-- [Development Setup](docs/development/setup.md)
-- [Development Log](docs/development/development-log.md)
-- [Roadmap](ROADMAP.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security Policy](SECURITY.md)
-
-## Contributing
-
-Contributions, bug reports, documentation improvements,
-and technical discussions are welcome.
-
-## License
-
-Russy is licensed under the GNU General Public License v3.0.
-
-See [LICENSE](LICENSE) for details.
-
-## Disclaimer
-
-Russy is an independent project and is not affiliated.
+Independent open-source project, licensed under [GPL-3.0-only](LICENSE).

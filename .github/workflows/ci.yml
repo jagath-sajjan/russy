@@ -11,6 +11,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   check:
@@ -28,6 +29,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev libxkbcommon-dev libwayland-dev libsqlite3-dev
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -48,3 +59,15 @@ jobs:
 
       - name: Run tests
         run: cargo test --workspace --locked
+
+      - name: Build native desktop
+        run: cargo build --release --locked -p desktop
+
+      - name: Package alpha
+        run: python scripts/package.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Russy-${{ runner.os }}-${{ runner.arch }}
+          path: target/dist/*
+          if-no-files-found: error

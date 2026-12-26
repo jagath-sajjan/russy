@@ -76,3 +76,7 @@ Added community.rs, desktop directory and room controls and SQLite persistence c
 ## 2026-12-26 • M8 calling investigation
 
 Added docs/architecture/calling.md from Element Call deployment and embedding guidance. Decisions cover transport discovery, SFU and authorization prerequisites, webview isolation, permissions and an interoperability checklist. No calls ship. The standard gate passed. Media validation is blocked on a supported runtime and test infrastructure.
+
+## 2026-12-26 • M9 local alpha packaging
+
+Added scripts/package.py, native CI archive steps, changelog, installation guide and updated verification roadmap. Standard gate passed with 18 tests and one opt-in public check. The first build overlapped community changes and had a stale service dependency. A clean invocation of the locked release build passed. Verified the extracted arm64 bundle with codesign and plutil. The first Launch Services process was no longer present at inspection. Launching the packaged executable directly produced a 1140 × 770 window. Live account smoke test, notarization and other desktop runtime checks pending. No release published.
