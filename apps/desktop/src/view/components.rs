@@ -60,7 +60,7 @@ pub fn initials(name: &str) -> String {
 }
 impl App {
     pub(super) fn colors(&self) -> &'static Tokens {
-        if self.appearance.resolve(self.system) {
+        if self.prefs.appearance.resolve(self.system) {
             &LIGHT
         } else {
             &DARK

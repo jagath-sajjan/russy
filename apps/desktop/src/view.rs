@@ -1,9 +1,11 @@
 mod actions;
 mod attachments;
 mod composer;
+mod onboarding;
 mod people;
 mod security;
 mod selectable;
+mod settings;
 mod timeline;
 use super::*;
 mod components;
@@ -48,118 +50,6 @@ fn short(s: &str, max: usize) -> String {
 }
 
 impl App {
-    fn login_view(&self) -> View<'_> {
-        let mut form = column![
-            text("R U S S Y").size(BODY).font(BOLD).style(text::primary),
-            text("Welcome").size(34).font(BOLD)
-        ]
-        .spacing(LG);
-        if self.busy {
-            form = form.push(text(if self.methods.is_some() {
-                "Signing in… Complete any browser prompts."
-            } else {
-                "Connecting…"
-            }));
-        } else if self.restore_error {
-            form=form.push(minor("Retry restore",Msg::Restore)).push(text("Forgetting removes access to local keys and messages. Check your backup first.")).push(button("Forget local session").style(control(Kind::Danger)).on_press(Msg::Forget));
-        } else if let Some(m) = &self.methods {
-            form = form
-                .push(text("Confirm your Matrix homeserver"))
-                .push(text(&m.url).font(BOLD));
-            if m.sso {
-                form = form.push(
-                    button("Continue in browser")
-                        .padding(12)
-                        .width(Fill)
-                        .on_press(Msg::Login(true)),
-                )
-            }
-            if m.password {
-                form = form
-                    .push(
-                        text_input("@you:server or username", &self.user)
-                            .style(input)
-                            .on_input(Msg::User)
-                            .on_submit(Msg::Tab(false))
-                            .padding(12),
-                    )
-                    .push(
-                        text_input("Password", &self.secret)
-                            .style(input)
-                            .secure(true)
-                            .on_input(Msg::Secret)
-                            .on_submit(Msg::Login(false))
-                            .padding(12),
-                    )
-                    .push(
-                        button("Sign in")
-                            .width(Fill)
-                            .padding(12)
-                            .on_press(Msg::Login(false)),
-                    );
-            } else if !m.sso {
-                form = form.push(text("This server offers no supported sign-in method."))
-            }
-            form = form.push(minor("Change server", Msg::Reset));
-        } else {
-            form = form
-                .push(text("Enter your Matrix server name or HTTPS URL."))
-                .push(
-                    text_input("matrix.org", &self.server)
-                        .style(input)
-                        .on_input(Msg::Server)
-                        .on_submit(Msg::Discover)
-                        .padding(12),
-                )
-                .push(
-                    button("Continue")
-                        .style(control(Kind::Primary))
-                        .padding(12)
-                        .width(Fill)
-                        .on_press(Msg::Discover),
-                );
-        }
-        if !self.notice.is_empty() {
-            form = form.push(text(self.notice).style(text::danger))
-        }
-        form = form.push(text("Desktop alpha   /   One session on this device").size(CAPTION));
-        container(container(form).max_width(428).padding(XL).style(panel))
-            .center(Fill)
-            .into()
-    }
-
-    fn account_view<'a>(&'a self, client: &'a Client) -> View<'a> {
-        let tabs = row![
-            minor("Account", Msg::Settings(Page::Account)),
-            minor("Devices", Msg::Settings(Page::Devices)),
-            minor("Recovery", Msg::Settings(Page::Recovery)),
-            minor("Close", Msg::Back)
-        ]
-        .spacing(SM)
-        .wrap();
-        let body: View = match self.page {
-            Page::Devices => self.security_view(true),
-            Page::Recovery => self.security_view(false),
-            Page::Account => column![
-                title("My account"),
-                text(client.user_id().map_or("", |u| u.as_str())),
-                text(client.homeserver().to_string()),
-                minor("Switch appearance", Msg::Theme),
-                minor(
-                    if self.newline {
-                        "Enter inserts a line"
-                    } else {
-                        "Enter sends"
-                    },
-                    Msg::ToggleEnter
-                ),
-                minor("Sign out…", Msg::Menu(Menu::Logout))
-            ]
-            .spacing(LG)
-            .into(),
-        };
-        list(column![tabs, body].spacing(XL)).into()
-    }
     fn explore(&self) -> View<'_> {
         let mut body = column![
             row![

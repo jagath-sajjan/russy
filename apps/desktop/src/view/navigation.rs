@@ -218,9 +218,17 @@ impl App {
                     .color(if selected { p.text } else { ink })
                     .font(if c.unread > 0 { BOLD } else { SANS })
                     .width(Fill);
-                let line = row![icon, label, indicator(c.unread, c.mentions, p)]
-                    .spacing(SM)
-                    .align_y(Center);
+                let line = row![
+                    icon,
+                    label,
+                    indicator(
+                        if self.prefs.hide_counts { 0 } else { c.unread },
+                        c.mentions,
+                        p
+                    )
+                ]
+                .spacing(SM)
+                .align_y(Center);
                 let b = button(container(line).center_y(26))
                     .padding([XS, SM])
                     .width(Fill)

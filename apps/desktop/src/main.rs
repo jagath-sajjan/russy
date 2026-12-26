@@ -1,4 +1,5 @@
 mod compose;
+mod preferences;
 mod security;
 mod transfer;
 use compose::{Draft, Intent};
@@ -29,7 +30,8 @@ fn main() -> iced::Result {
         })
         .centered()
         .default_font(design::SANS)
-        .theme(|s: &App| design::theme(s.appearance.resolve(s.system)))
+        .theme(|s: &App| design::theme(s.prefs.appearance.resolve(s.system)))
+        .scale_factor(|s: &App| s.prefs.scale())
         .subscription(|_| {
             iced::Subscription::batch([
                 iced::window::events().filter_map(|(_, event)| match event {
@@ -69,6 +71,7 @@ enum Panel {
 
 #[derive(Clone)]
 enum Menu {
+    Forget,
     Account,
     Revoke(String),
     Logout,
@@ -81,6 +84,13 @@ enum Menu {
 }
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Page {
+    Appearance,
+    Notifications,
+    Privacy,
+    Accessibility,
+    Network,
+    Advanced,
+    About,
     #[default]
     Account,
     Devices,
@@ -160,7 +170,14 @@ enum Msg {
     Show(Panel),
     Back,
     Tab(bool),
-    Theme,
+    Theme(design::Appearance),
+    Zoom(i8),
+    Density,
+    TypingPreference,
+    Images,
+    Counts,
+    Preferences(preferences::Preferences),
+    Saved(bool),
     System(iced::theme::Mode),
     Security(u64, Arc<crypto::Status>),
     Settings(Page),
@@ -204,7 +221,9 @@ struct App {
     rooms: Vec<Channel>,
     section: Section,
     filter: String,
-    appearance: design::Appearance,
+    prefs: preferences::Preferences,
+    saving: bool,
+    save_again: bool,
     system: iced::theme::Mode,
     panel: Panel,
     security: Arc<crypto::Status>,
@@ -234,7 +253,7 @@ struct App {
     last_notice: Option<Instant>,
     draft: Draft,
     drafts: std::collections::HashMap<String, Draft>,
-    newline: bool,
+
     rights: community::Rights,
     loading: bool,
     end: bool,
@@ -253,6 +272,7 @@ impl App {
             Task::batch([
                 Task::perform(auth::restore(), Msg::Session),
                 iced::system::theme().map(Msg::System),
+                Task::perform(preferences::load(), Msg::Preferences),
             ]),
         )
     }
@@ -260,7 +280,9 @@ impl App {
     fn reset(&mut self) {
         *self = Self {
             width: self.width,
-            appearance: self.appearance,
+            prefs: self.prefs,
+            saving: self.saving,
+            save_again: self.save_again,
             system: self.system,
             server: self.server.clone(),
             session: self.session + 1,
@@ -333,12 +355,33 @@ impl App {
             .find(|l| Some(&l.id) == self.picked.as_ref())
     }
 
+    fn save_preferences(&mut self) -> Task<Msg> {
+        if self.saving {
+            self.save_again = true;
+            return Task::none();
+        }
+        self.saving = true;
+        Task::perform(preferences::save(self.prefs), Msg::Saved)
+    }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
+        let save = matches!(
+            msg,
+            Msg::Theme(_)
+                | Msg::Zoom(_)
+                | Msg::Density
+                | Msg::ToggleEnter
+                | Msg::Counts
+                | Msg::Images
+                | Msg::TypingPreference
+        );
         let media = matches!(
             msg,
             Msg::Lines(..) | Msg::More | Msg::Jump(_) | Msg::Latest | Msg::History(..) | Msg::Newer
         );
         let task = self.dispatch(msg);
+        if save {
+            return Task::batch([task, self.save_preferences()]);
+        }
         if media {
             Task::batch([task, self.previews()])
         } else {
@@ -421,17 +464,41 @@ impl App {
                 };
             }
             Msg::System(m) => self.system = m,
-            Msg::Theme => {
-                self.appearance = if self.appearance.resolve(self.system) {
-                    design::Appearance::Dark
+            Msg::Preferences(mut p) => {
+                p.zoom = p.zoom.clamp(-1, 3);
+                self.prefs = p;
+            }
+            Msg::Theme(mode) => self.prefs.appearance = mode,
+            Msg::Zoom(step) => self.prefs.zoom = (self.prefs.zoom + step).clamp(-1, 3),
+            Msg::Density => self.prefs.compact = !self.prefs.compact,
+            Msg::Counts => self.prefs.hide_counts = !self.prefs.hide_counts,
+            Msg::Images => {
+                self.prefs.no_images = !self.prefs.no_images;
+                if self.prefs.no_images {
+                    self.images.previews.clear();
                 } else {
-                    design::Appearance::Light
+                    return self.previews();
+                }
+            }
+            Msg::TypingPreference => self.prefs.no_typing = !self.prefs.no_typing,
+            Msg::Saved(ok) => {
+                self.saving = false;
+                if !ok {
+                    self.notice = "Could not save preferences.";
+                }
+                if self.save_again {
+                    self.save_again = false;
+                    return self.save_preferences();
                 }
             }
             Msg::Server(v) => self.server = v,
             Msg::Secret(v) => self.secret = v,
             Msg::User(v) => self.user = v,
             Msg::Discover if !self.busy => {
+                if self.server.trim().is_empty() {
+                    self.notice = "Enter your Matrix homeserver.";
+                    return Task::none();
+                }
                 self.busy = true;
                 self.notice = "";
                 return Task::perform(auth::discover(self.server.clone()), Msg::Found);
@@ -449,10 +516,15 @@ impl App {
                 return Task::perform(auth::restore(), Msg::Session);
             }
             Msg::Forget => {
+                self.menu = None;
                 self.busy = true;
                 return Task::perform(auth::forget(), |r| Msg::LoggedOut(r.map(|_| false)));
             }
             Msg::Login(browser) if !self.busy => {
+                if !browser && (self.user.trim().is_empty() || self.secret.is_empty()) {
+                    self.notice = "Enter your username and password.";
+                    return Task::none();
+                }
                 if let Some(options) = self.methods.clone() {
                     self.busy = true;
                     self.notice = "";
@@ -620,7 +692,7 @@ impl App {
             | Msg::Insert(_)
             | Msg::Cancel => return self.compose(msg),
             Msg::Rights(n, r) if n == g => self.rights = r,
-            Msg::ToggleEnter => self.newline = !self.newline,
+            Msg::ToggleEnter => self.prefs.newline = !self.prefs.newline,
             Msg::More if !self.loading => {
                 if client_core::page(self.lines.len(), self.back).start > 0 {
                     self.back = (self.back + 50).min(self.lines.len().saturating_sub(60));
@@ -849,7 +921,7 @@ impl App {
                         Msg::Rights(g, r)
                     });
                 }
-                if panel == Panel::Account && (self.page != Page::Account) {
+                if panel == Panel::Account && matches!(self.page, Page::Recovery | Page::Devices) {
                     return self.refresh_trust();
                 }
             }

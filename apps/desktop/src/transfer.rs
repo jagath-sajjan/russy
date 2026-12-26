@@ -47,6 +47,10 @@ impl Pending {
 }
 impl App {
     pub(super) fn previews(&mut self) -> Task<Msg> {
+        if self.prefs.no_images {
+            self.images.previews.clear();
+            return Task::none();
+        }
         let mut tasks = Vec::new();
         let g = self.generation;
         let Some(client) = self.client.clone() else {

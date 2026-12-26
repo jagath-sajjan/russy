@@ -129,7 +129,7 @@ impl App {
             Msg::Draft(a) if !self.draft.sending && self.rights.send => {
                 let changed = a.is_edit();
                 self.draft.content.perform(a);
-                if !changed {
+                if !changed || self.prefs.no_typing {
                     return Task::none();
                 }
                 let active = !self.draft.content.is_empty();

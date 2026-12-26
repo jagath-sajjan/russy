@@ -10,29 +10,34 @@ impl App {
             return self.login_view();
         };
         let p = self.colors();
-        let mut layout = row![self.rail()];
-        if !self.hidden {
-            layout = layout.push(self.channels(client));
-        }
-        if self.hidden || !self.narrow() {
-            let body = match self.panel {
-                Panel::Members => self.people_panel(),
-                Panel::Chat => self.chat_view(),
-                Panel::Account => container(self.account_view(client)).padding(LG).into(),
-                Panel::Room => container(self.room_view()).padding(XL).into(),
-                Panel::Explore => container(self.explore()).padding(XL).into(),
-            };
-            if self.people && self.panel == Panel::Chat && self.width < WIDE {
-                layout = layout.push(self.people_panel());
-            } else {
-                layout = layout.push(
-                    container(body)
-                        .width(Fill)
-                        .height(Fill)
-                        .style(move |_| surface(p.chat, 0.)),
-                );
-                if self.people && self.panel == Panel::Chat {
-                    layout = layout.push(container(self.people_panel()).width(PEOPLE));
+        let mut layout = row![];
+        if self.panel == Panel::Account {
+            layout = layout.push(self.account_view(client));
+        } else {
+            layout = layout.push(self.rail());
+            if !self.hidden {
+                layout = layout.push(self.channels(client));
+            }
+            if self.hidden || !self.narrow() {
+                let body = match self.panel {
+                    Panel::Members => self.people_panel(),
+                    Panel::Chat => self.chat_view(),
+                    Panel::Account => container(self.account_view(client)).padding(LG).into(),
+                    Panel::Room => container(self.room_view()).padding(XL).into(),
+                    Panel::Explore => container(self.explore()).padding(XL).into(),
+                };
+                if self.people && self.panel == Panel::Chat && self.width < WIDE {
+                    layout = layout.push(self.people_panel());
+                } else {
+                    layout = layout.push(
+                        container(body)
+                            .width(Fill)
+                            .height(Fill)
+                            .style(move |_| surface(p.chat, 0.)),
+                    );
+                    if self.people && self.panel == Panel::Chat {
+                        layout = layout.push(container(self.people_panel()).width(PEOPLE));
+                    }
                 }
             }
         }
@@ -80,10 +85,14 @@ impl App {
         .center(Fill);
         opaque(stack![shade, content])
     }
-    fn menu_view<'a>(&'a self, menu: &'a Menu) -> View<'a> {
+    pub(super) fn menu_view<'a>(&'a self, menu: &'a Menu) -> View<'a> {
         let p = self.colors();
         let mut options = column![].spacing(XS);
         match menu {
+            Menu::Forget => {
+                options=options.push(title("Forget this session?")).push(text("You will lose access to local keys and cached history. This does not revoke the device on your homeserver.")).push(button("Forget session").style(control(Kind::Danger)).padding(SM).on_press(Msg::Forget));
+            }
+
             Menu::Account => {
                 options = options
                     .push(entry(

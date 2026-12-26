@@ -71,3 +71,9 @@ joined and invited members before bounding the rendered list at 200. Role
 labels summarize power-level and moderation permissions. Profiles expose the
 actual power level and Matrix ID. Kick and ban still recheck permissions at
 execution. Connection state describes local sync only.
+
+Authentication labels the discovery, resolved-host, password and SSO steps
+and adds confirmation before forgetting local credentials. The ten settings
+categories expose working controls and read-only details. Preferences use the
+platform configuration directory and are written asynchronously. They exclude
+identifiers, credentials, drafts and message bodies.

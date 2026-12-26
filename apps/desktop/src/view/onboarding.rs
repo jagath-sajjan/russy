@@ -1,0 +1,120 @@
+use super::*;
+use iced::widget::column;
+fn primary(label: &str, msg: Option<Msg>) -> View<'_> {
+    button(text(label).width(Fill).center().font(BOLD).size(15))
+        .padding(MD)
+        .style(control(Kind::Primary))
+        .width(Fill)
+        .on_press_maybe(msg)
+        .into()
+}
+impl App {
+    pub(super) fn login_view(&self) -> View<'_> {
+        let p = self.colors();
+        let brand = row![
+            container(glyph(Icon::Brand, p.on_accent, 30))
+                .center(46)
+                .style(move |_| surface(p.accent, MD)),
+            text("Russy").font(BOLD).size(26)
+        ]
+        .spacing(MD)
+        .align_y(Center);
+        let mut form = column![brand, space::vertical().height(SM)].spacing(MD);
+        if self.busy {
+            form = form
+                .push(title(if self.methods.is_some() {
+                    "Signing in…"
+                } else if self.restore_error {
+                    "Restoring session…"
+                } else {
+                    "Connecting…"
+                }))
+                .push(
+                    text("Follow any prompts in your browser or system credential store.")
+                        .color(p.secondary),
+                );
+        } else if self.restore_error {
+            form=form.push(title("Unlock your session")).push(text("Unlock your system credential store and try again.").color(p.secondary)).push(primary("Retry restore",Some(Msg::Restore)))
+ .push(divider()).push(text("Forgetting this session removes access to local keys and message history. Check your backup first.").size(LABEL).color(p.warning))
+ .push(minor("Forget local session…",Msg::Menu(Menu::Forget)));
+        } else if let Some(m) = &self.methods {
+            form = form
+                .push(title("Sign in to Matrix"))
+                .push(
+                    text("Check the server address before continuing.")
+                        .color(p.secondary)
+                        .size(LABEL),
+                )
+                .push(text(&m.url).font(BOLD).size(LABEL));
+            if m.sso {
+                form = form.push(primary("Continue in browser", Some(Msg::Login(true))));
+            }
+            if m.password {
+                let valid = !self.user.trim().is_empty() && !self.secret.is_empty();
+                form = form
+                    .push(text("Username or Matrix ID").size(LABEL))
+                    .push(
+                        text_input("@you:example.org", &self.user)
+                            .style(input)
+                            .padding(MD)
+                            .id("user")
+                            .on_input(Msg::User)
+                            .on_submit(Msg::Tab(false)),
+                    )
+                    .push(text("Password").size(LABEL))
+                    .push(
+                        text_input("Enter your password", &self.secret)
+                            .style(input)
+                            .padding(MD)
+                            .secure(true)
+                            .on_input(Msg::Secret)
+                            .on_submit(Msg::Login(false)),
+                    )
+                    .push(primary("Sign in", valid.then_some(Msg::Login(false))));
+            } else if !m.sso {
+                form = form.push(
+                    text("This server offers neither password nor browser sign-in.")
+                        .color(p.warning),
+                );
+            }
+            form = form.push(minor("Change server", Msg::Reset));
+        } else {
+            form=form.push(text("Welcome to Russy").size(30).font(BOLD))
+ .push(text("Use your Matrix account to join your communities and conversations.").size(BODY).color(p.secondary))
+ .push(space::vertical().height(XS)).push(text("Homeserver").size(LABEL).font(BOLD))
+ .push(text_input("matrix.org",&self.server).style(input).on_input(Msg::Server).id("server").on_submit(Msg::Discover).padding(MD))
+ .push(text("Use the part after @name: in your Matrix ID, or enter the full HTTPS address.").size(LABEL).color(p.muted))
+ .push(primary("Continue",(!self.server.trim().is_empty()).then_some(Msg::Discover)));
+        }
+        if !self.notice.is_empty() {
+            form = form.push(text(self.notice).size(LABEL).color(p.error));
+        }
+        form = form
+            .push(space::vertical().height(SM))
+            .push(divider())
+            .push(
+                row![
+                    glyph(Icon::Lock, p.muted, 16),
+                    text("Your session stays in your system credential store.")
+                        .size(CAPTION)
+                        .color(p.muted)
+                ]
+                .spacing(SM)
+                .align_y(Center),
+            );
+        let content = container(
+            container(form)
+                .max_width(448)
+                .style(move |_| surface(p.side, LG))
+                .padding(XL),
+        )
+        .padding(MD)
+        .center(Fill);
+        let page = list(content).height(Fill);
+        if let Some(menu) = &self.menu {
+            stack![page, self.dialog(self.menu_view(menu))].into()
+        } else {
+            page.into()
+        }
+    }
+}

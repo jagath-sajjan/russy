@@ -30,7 +30,7 @@ pub const RAIL: u32 = 68;
 pub const SIDE: u32 = 256;
 pub const HEADER: u32 = 54;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum Appearance {
     #[default]
     System,

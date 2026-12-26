@@ -54,7 +54,7 @@ impl App {
                     .color(p.muted),
             );
         }
-        let send_key = !self.newline;
+        let send_key = !self.prefs.newline;
         let enabled = self.rights.send && !self.draft.sending;
         let placeholder = if !self.rights.send {
             "Read-only channel"

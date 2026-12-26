@@ -250,7 +250,13 @@ impl App {
             ));
         }
         let active = self.picked.as_ref() == Some(&l.id);
-        let padding = if grouped { 2. } else { SM };
+        let padding = if grouped {
+            2.
+        } else if self.prefs.compact {
+            XS
+        } else {
+            MD
+        };
         let avatar: View = if grouped {
             hover(space::horizontal().width(FACE), gutter)
         } else {
