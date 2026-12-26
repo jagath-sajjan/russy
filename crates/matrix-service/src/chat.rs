@@ -28,6 +28,7 @@ pub struct Line {
     pub editable: bool,
     pub reply: Option<String>,
     pub reactions: String,
+    pub media: Option<matrix_sdk::ruma::events::room::MediaSource>,
 }
 
 fn line(item: &EventTimelineItem) -> Option<Line> {
@@ -48,6 +49,9 @@ fn line(item: &EventTimelineItem) -> Option<Line> {
     };
     Some(Line {
         id: item.identifier(),
+        media: content
+            .as_message()
+            .and_then(|m| crate::media::source(m.msgtype())),
         edited: content.as_message().is_some_and(|m| m.is_edited()),
         editable: item.is_editable(),
         reply: content.in_reply_to().map(|d| d.event_id.to_string()),

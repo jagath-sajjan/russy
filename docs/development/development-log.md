@@ -52,3 +52,7 @@ Added chat.rs, matrix-sdk-ui and futures-util, module and lock updates. A mock /
 ## 2026-12-26 • M4 interactions
 
 Expanded chat.rs with SDK replies, edits, redaction, reactions, read receipts and typing streams. Standard gate and incoming editability and reaction assertions passed. Mutations still need interoperable client testing.
+
+## 2026-12-26 • M4 media
+
+Added media.rs and timeline media sources with MIME dependency. Uploads send generic files up to 20 MiB. SDK handles media, downloads are buffered and exported in clear only at a selected new path. Standard gate and no-overwrite regression passed. Large remote downloads may exhaust memory. Live transfers unverified.
