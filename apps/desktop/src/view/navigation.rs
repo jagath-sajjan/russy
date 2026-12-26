@@ -153,7 +153,8 @@ impl App {
             .style(input)
             .size(LABEL)
             .padding([SM, MD])
-            .on_input(Msg::Filter);
+            .on_input(Msg::Filter)
+            .on_submit(Msg::First);
         let mut groups: [Vec<&Channel>; 4] = Default::default();
         for c in self.filtered() {
             groups[if c.invited {
@@ -294,7 +295,7 @@ impl App {
         .style(move |_| surface(p.side, 0.))
         .into()
     }
-    pub(super) fn filtered(&self) -> impl Iterator<Item = &Channel> {
+    pub(crate) fn filtered(&self) -> impl Iterator<Item = &Channel> {
         let parent = self.parent();
         let query = self.filter.to_lowercase();
         self.rooms.iter().filter(move |c| {
@@ -305,7 +306,7 @@ impl App {
                 && (query.is_empty() || c.name.to_lowercase().contains(&query))
         })
     }
-    pub(super) fn target(c: &Channel) -> Msg {
+    pub(crate) fn target(c: &Channel) -> Msg {
         if c.space && !c.invited {
             Msg::Section(Section::Space(c.id.clone()))
         } else {

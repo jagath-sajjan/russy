@@ -41,8 +41,10 @@ impl App {
                 }
             }
         }
-        let mut screen = stack![layout];
-        if !self.notice.is_empty() {
+        let modal =
+            self.menu.is_some() || self.images.viewer.is_some() || self.comparison.is_some();
+        let mut screen = stack![access::background(layout, modal)];
+        if !self.notice.is_empty() && !modal {
             let toast = container(
                 row![
                     text(self.notice).size(LABEL),

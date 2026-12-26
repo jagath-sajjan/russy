@@ -1,3 +1,5 @@
+mod access;
+use access::button;
 mod actions;
 mod attachments;
 mod composer;
@@ -16,9 +18,7 @@ use components::*;
 use iced::widget::{mouse_area, opaque, stack};
 use iced::{
     Center, Element, Fill,
-    widget::{
-        Column, button, column, container, row, rule, scrollable, space, text, text_input, tooltip,
-    },
+    widget::{Column, column, container, row, rule, scrollable, space, text, text_input, tooltip},
 };
 use icons::Icon;
 

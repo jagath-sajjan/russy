@@ -1,4 +1,5 @@
 mod compose;
+mod keys;
 mod preferences;
 mod security;
 mod transfer;
@@ -42,18 +43,7 @@ fn main() -> iced::Result {
                 }),
                 iced::window::resize_events().map(|(_, s)| Msg::Resize(s)),
                 iced::system::theme_changes().map(Msg::System),
-                iced::keyboard::listen().filter_map(|event| match event {
-                    iced::keyboard::Event::KeyPressed {
-                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
-                        modifiers,
-                        ..
-                    } => Some(Msg::Tab(modifiers.shift())),
-                    iced::keyboard::Event::KeyPressed {
-                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
-                        ..
-                    } => Some(Msg::Back),
-                    _ => None,
-                }),
+                iced::keyboard::listen().filter_map(keys::shortcut),
             ])
         })
         .run()
@@ -98,6 +88,9 @@ enum Page {
 }
 #[derive(Clone)]
 enum Msg {
+    Quick,
+    First,
+    Step(isize),
     Account(u64, community::Account),
     MemberQuery(String),
     Profile(Option<String>),
@@ -272,6 +265,9 @@ impl App {
             Task::batch([
                 Task::perform(auth::restore(), Msg::Session),
                 iced::system::theme().map(Msg::System),
+                iced::window::oldest()
+                    .and_then(iced::window::size)
+                    .map(Msg::Resize),
                 Task::perform(preferences::load(), Msg::Preferences),
             ]),
         )
@@ -397,7 +393,32 @@ impl App {
 
         let g = self.generation;
         let sid = self.session;
+        let modal =
+            self.menu.is_some() || self.comparison.is_some() || self.images.viewer.is_some();
+        if (modal
+            && matches!(
+                msg,
+                Msg::Quick | Msg::First | Msg::Step(_) | Msg::Find | Msg::Latest
+            ))
+            || (self.client.is_none() && matches!(msg, Msg::Quick | Msg::Settings(_)))
+        {
+            return Task::none();
+        }
         match msg {
+            Msg::Quick => {
+                self.panel = Panel::Chat;
+                self.secret.clear();
+                self.hidden = false;
+                self.filter.clear();
+                return operation::focus("filter");
+            }
+            Msg::First => {
+                let target = self.filtered().next().map(Self::target);
+                if let Some(target) = target {
+                    return self.update(target);
+                }
+            }
+            Msg::Step(delta) if self.panel == Panel::Chat => return self.step(delta),
             Msg::Resize(size) => {
                 if size.width < design::NARROW && !self.narrow() {
                     self.hidden = !self.selected.is_empty() || self.panel != Panel::Chat;
@@ -448,7 +469,11 @@ impl App {
                     return self.update(Msg::Members);
                 }
             }
-            Msg::Find => {
+            Msg::Find if self.timeline.is_some() && self.panel == Panel::Chat => {
+                self.people = false;
+                if self.narrow() {
+                    self.hidden = true;
+                }
                 self.find = !self.find;
                 self.query.clear();
                 if self.find {

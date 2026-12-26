@@ -91,6 +91,18 @@ impl App {
             })
             .key_binding(move |press| {
                 if matches!(press.status, text_editor::Status::Focused { .. })
+                    && let Some(msg) = match press.key.as_ref() {
+                        Key::Named(Named::Tab) => Some(Msg::Tab(press.modifiers.shift())),
+                        Key::Named(Named::Escape) => Some(Msg::Back),
+                        Key::Named(Named::ArrowUp) if press.modifiers.alt() => Some(Msg::Step(-1)),
+                        Key::Named(Named::ArrowDown) if press.modifiers.alt() => Some(Msg::Step(1)),
+                        _ => None,
+                    }
+                {
+                    return Some(text_editor::Binding::Custom(msg));
+                }
+
+                if matches!(press.status, text_editor::Status::Focused { .. })
                     && press.key == Key::Named(Named::Enter)
                 {
                     return Some(

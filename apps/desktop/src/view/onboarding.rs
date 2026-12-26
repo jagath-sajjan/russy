@@ -112,7 +112,11 @@ impl App {
         .center(Fill);
         let page = list(content).height(Fill);
         if let Some(menu) = &self.menu {
-            stack![page, self.dialog(self.menu_view(menu))].into()
+            stack![
+                access::background(page, true),
+                self.dialog(self.menu_view(menu))
+            ]
+            .into()
         } else {
             page.into()
         }

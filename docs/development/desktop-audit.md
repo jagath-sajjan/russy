@@ -77,3 +77,9 @@ and adds confirmation before forgetting local credentials. The ten settings
 categories expose working controls and read-only details. Preferences use the
 platform configuration directory and are written asynchronously. They exclude
 identifiers, credentials, drafts and message bodies.
+
+Keyboard focus uses an Iced widget adapter. Tab and Shift+Tab include enabled
+buttons. Space and Enter activate focused controls. Modal backgrounds block
+input and focus traversal. Command or Ctrl with K opens room search, F opens
+message search and comma opens settings. Alt+Up and Alt+Down step through
+messages. Screen reader coverage still requires platform testing.
