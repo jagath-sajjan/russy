@@ -1,7 +1,7 @@
 use super::*;
 use chat::Delivery;
 use iced::{
-    Center, Element, Fill, Font, font,
+    Center, Element, Fill,
     widget::{
         Column, Row, button, column, container, row, rule, scrollable, space, text, text_input,
         tooltip,
@@ -9,21 +9,17 @@ use iced::{
 };
 
 type View<'a> = Element<'a, Msg>;
-const BOLD: Font = Font {
-    weight: font::Weight::Bold,
-    ..Font::DEFAULT
-};
-
+use design::*;
 fn minor(label: &str, msg: Msg) -> View<'_> {
-    button(text(label).size(14))
-        .style(button::secondary)
+    button(text(label).size(LABEL))
+        .style(control(Kind::Soft))
         .padding([7, 11])
         .on_press(msg)
         .into()
 }
 
 fn title(s: &str) -> View<'_> {
-    text(s).font(BOLD).size(22).into()
+    text(s).font(BOLD).size(HEADING).into()
 }
 
 fn short(s: &str, max: usize) -> String {
@@ -49,13 +45,13 @@ impl App {
             .align_x(Center);
         let nav = |label: String, section: Section| {
             let active = section == self.section;
-            button(text(label).size(14).font(BOLD).center().width(Fill))
+            button(text(label).size(LABEL).font(BOLD).center().width(Fill))
                 .width(52)
                 .padding([12, 2])
                 .style(if active {
-                    button::primary
+                    control(Kind::Selected)
                 } else {
-                    button::secondary
+                    control(Kind::Soft)
                 })
                 .on_press(Msg::Section(section))
         };
@@ -73,7 +69,7 @@ impl App {
                     text(&r.name),
                     tooltip::Position::Right,
                 )
-                .style(container::rounded_box),
+                .style(panel),
             );
         }
         let parent = match &self.section {
@@ -88,7 +84,7 @@ impl App {
                 "All rooms"
             });
         let mut empty = true;
-        let mut channels = Column::new().spacing(4);
+        let mut channels = Column::new().spacing(XS);
         let query = self.filter.to_lowercase();
         for c in &self.rooms {
             if (!c.invited && c.space && parent.is_none())
@@ -120,9 +116,9 @@ impl App {
                     .size(15)
                     .width(Fill)
             ]
-            .spacing(4);
+            .spacing(XS);
             if c.unread > 0 {
-                label = label.push(text(c.unread.to_string()).font(BOLD).size(13))
+                label = label.push(text(c.unread.to_string()).font(BOLD).size(CAPTION))
             }
             empty = false;
             channels = channels.push(
@@ -130,15 +126,15 @@ impl App {
                     .width(Fill)
                     .padding(9)
                     .style(if self.selected == c.id {
-                        button::primary
+                        control(Kind::Selected)
                     } else {
-                        button::subtle
+                        control(Kind::Quiet)
                     })
                     .on_press(target),
             );
         }
         if empty {
-            channels = channels.push(text("No matching rooms").size(14))
+            channels = channels.push(text("No matching rooms").size(LABEL))
         }
         let status = match self.connection {
             Connection::Online => "Online".into(),
@@ -151,31 +147,32 @@ impl App {
             minor("Join or create", Msg::Show(Panel::Explore)),
             title(name),
             text_input("Find a room", &self.filter)
+                .style(input)
                 .on_input(Msg::Filter)
                 .padding(9)
         ]
-        .spacing(12);
+        .spacing(MD);
         if let Some(p) = parent {
             side = side.push(minor("Space details", Msg::Select(p.id.clone())))
         }
         let side = side
             .push(scrollable(channels).height(Fill))
             .push(rule::horizontal(1))
-            .push(text(status).size(13).style(text::primary))
+            .push(text(status).size(CAPTION).style(text::primary))
             .push(
                 button(
                     row![
                         text(short(client.user_id().map_or("", |u| u.as_str()), 16))
-                            .size(14)
+                            .size(LABEL)
                             .width(Fill),
-                        text("Settings").size(13)
+                        text("Settings").size(CAPTION)
                     ]
                     .align_y(Center),
                 )
                 .width(Fill)
                 .padding(8)
                 .on_press(Msg::Show(Panel::Account))
-                .style(button::secondary),
+                .style(control(Kind::Soft)),
             );
         let body = match self.panel {
             Panel::Chat => self.chat_view(),
@@ -189,14 +186,15 @@ impl App {
         }
         row![
             container(scrollable(rail))
-                .width(76)
+                .width(RAIL)
+                .style(|t| surface(tokens(t).rail, 0.))
                 .padding(10)
                 .height(Fill),
             container(side)
-                .width(238)
+                .width(SIDE)
                 .padding(14)
                 .height(Fill)
-                .style(container::secondary),
+                .style(|t| surface(tokens(t).side, 0.)),
             container(center.push(body))
                 .padding(18)
                 .height(Fill)
@@ -207,10 +205,10 @@ impl App {
 
     fn login_view(&self) -> View<'_> {
         let mut form = column![
-            text("R U S S Y").size(16).font(BOLD).style(text::primary),
+            text("R U S S Y").size(BODY).font(BOLD).style(text::primary),
             text("Welcome").size(34).font(BOLD)
         ]
-        .spacing(16);
+        .spacing(LG);
         if self.busy {
             form = form.push(text(if self.methods.is_some() {
                 "Signing in… Complete any browser prompts."
@@ -218,7 +216,7 @@ impl App {
                 "Connecting…"
             }));
         } else if self.restore_error {
-            form=form.push(minor("Retry restore",Msg::Restore)).push(text("Forgetting removes access to local keys and messages. Check your backup first.")).push(button("Forget local session").style(button::danger).on_press(Msg::Forget));
+            form=form.push(minor("Retry restore",Msg::Restore)).push(text("Forgetting removes access to local keys and messages. Check your backup first.")).push(button("Forget local session").style(control(Kind::Danger)).on_press(Msg::Forget));
         } else if let Some(m) = &self.methods {
             form = form
                 .push(text("Confirm your Matrix homeserver"))
@@ -235,12 +233,14 @@ impl App {
                 form = form
                     .push(
                         text_input("@you:server or username", &self.user)
+                            .style(input)
                             .on_input(Msg::User)
                             .on_submit(Msg::Tab(false))
                             .padding(12),
                     )
                     .push(
                         text_input("Password", &self.secret)
+                            .style(input)
                             .secure(true)
                             .on_input(Msg::Secret)
                             .on_submit(Msg::Login(false))
@@ -261,12 +261,14 @@ impl App {
                 .push(text("Enter your Matrix server name or HTTPS URL."))
                 .push(
                     text_input("matrix.org", &self.server)
+                        .style(input)
                         .on_input(Msg::Server)
                         .on_submit(Msg::Discover)
                         .padding(12),
                 )
                 .push(
                     button("Continue")
+                        .style(control(Kind::Primary))
                         .padding(12)
                         .width(Fill)
                         .on_press(Msg::Discover),
@@ -275,29 +277,24 @@ impl App {
         if !self.notice.is_empty() {
             form = form.push(text(self.notice).style(text::danger))
         }
-        form = form.push(text("Desktop alpha   /   One session on this device").size(13));
-        container(
-            container(form)
-                .max_width(428)
-                .padding(30)
-                .style(container::rounded_box),
-        )
-        .center(Fill)
-        .into()
+        form = form.push(text("Desktop alpha   /   One session on this device").size(CAPTION));
+        container(container(form).max_width(428).padding(XL).style(panel))
+            .center(Fill)
+            .into()
     }
 
     fn account_view<'a>(&'a self, client: &'a Client) -> View<'a> {
         scrollable(column![
             row![title("Account"),space::horizontal(),minor("Close",Msg::Back)],
             text(client.user_id().map_or("",|u|u.as_str())),text(client.homeserver().to_string()),
-            title("Appearance"),minor(if self.light{"Use dark theme"}else{"Use light theme"},Msg::Theme),
+            title("Appearance"),minor(if self.appearance.resolve(self.system){"Use dark theme"}else{"Use light theme"},Msg::Theme),
             title("Device & security"),text(format!("Device   {}",client.device_id().map_or("",|d|d.as_str()))),
-            text(&self.security),text("Interactive device verification is unavailable. Use an existing recovery key to restore secrets.").size(14),
+            text(&self.security),text("Interactive device verification is unavailable. Use an existing recovery key to restore secrets.").size(LABEL),
             text_input("Recovery key",&self.secret).secure(true).on_input(Msg::Secret).padding(10),
-            row![button("Recover keys").on_press_maybe((!self.secret.is_empty()).then_some(Msg::Recover)),minor("Enable backup",Msg::Backup),minor("Refresh",Msg::Show(Panel::Account))].spacing(8),
-            rule::horizontal(1),text("Back up your keys before signing out. Local history will become inaccessible.").size(14),
-            button("Sign out").style(button::danger).on_press(Msg::Logout)
-        ].spacing(16).padding(12)).into()
+            row![button("Recover keys").on_press_maybe((!self.secret.is_empty()).then_some(Msg::Recover)),minor("Enable backup",Msg::Backup),minor("Refresh",Msg::Show(Panel::Account))].spacing(SM),
+            rule::horizontal(1),text("Back up your keys before signing out. Local history will become inaccessible.").size(LABEL),
+            button("Sign out").style(control(Kind::Danger)).on_press(Msg::Logout)
+        ].spacing(LG).padding(12)).into()
     }
 
     fn explore(&self) -> View<'_> {
@@ -308,13 +305,14 @@ impl App {
                 minor("Close", Msg::Back)
             ],
             text_input("Name, #alias:server or !room:server", &self.field)
+                .style(input)
                 .on_input(Msg::Field)
                 .padding(10),
             row![
                 minor("Search directory", Msg::Search),
                 minor("Join address", Msg::Join(self.field.clone()))
             ]
-            .spacing(8),
+            .spacing(SM),
             rule::horizontal(1),
             text("Create a private, unencrypted room or Space using the name above."),
             text(if matches!(self.section, Section::Space(_)) {
@@ -326,13 +324,13 @@ impl App {
                 minor("Create room", Msg::Create(false)),
                 minor("Create Space", Msg::Create(true))
             ]
-            .spacing(8),
+            .spacing(SM),
             rule::horizontal(1)
         ]
         .spacing(14);
         for (name, address) in &self.results {
             body = body.push(row![
-                column![text(name), text(address).size(13)].width(Fill),
+                column![text(name), text(address).size(CAPTION)].width(Fill),
                 minor("Join", Msg::Join(address.clone()))
             ]);
         }
@@ -357,7 +355,7 @@ impl App {
             )),
             text(c.room.topic().unwrap_or_default())
         ]
-        .spacing(16);
+        .spacing(LG);
         if c.invited {
             body = body.push(button("Accept invitation").on_press(Msg::Accept))
         }
@@ -365,6 +363,7 @@ impl App {
             body = body
                 .push(
                     text_input("@user:server or new topic", &self.field)
+                        .style(input)
                         .padding(9)
                         .on_input(Msg::Field),
                 )
@@ -374,7 +373,7 @@ impl App {
                         minor("Set topic", Msg::Change(Change::Topic, self.field.clone())),
                         minor("Members", Msg::Members)
                     ]
-                    .spacing(8),
+                    .spacing(SM),
                 );
             if let Some((action, id)) = &self.pending {
                 let label = if matches!(action, Change::Ban) {
@@ -384,14 +383,14 @@ impl App {
                 };
                 body = body.push(text(format!("{label} {id}?"))).push(
                     button("Confirm")
-                        .style(button::danger)
+                        .style(control(Kind::Danger))
                         .on_press(Msg::Change(*action, id.clone())),
                 );
             }
             for person in self.members.iter().take(200) {
                 let mut line = row![
                     text(format!("{}  •  {}", person.id, person.power))
-                        .size(14)
+                        .size(LABEL)
                         .width(Fill)
                 ]
                 .spacing(6);
@@ -413,19 +412,19 @@ impl App {
                     title("Your conversations"),
                     text("Pick a room or browse a Space from the left.")
                 ]
-                .spacing(12),
+                .spacing(MD),
             )
             .center(Fill)
             .into();
         };
-        let mut head = Row::new().align_y(Center).spacing(10);
+        let mut head = Row::new().height(HEADER).align_y(Center).spacing(10);
         if let Some(h) = &self.avatar {
             head = head.push(iced::widget::image(h.clone()).width(36).height(36))
         }
         head = head.push(
             column![
                 text(short(&c.name, 34)).font(BOLD).size(19),
-                text(crypto::label(&c.room)).size(13)
+                text(crypto::label(&c.room)).size(CAPTION)
             ]
             .width(Fill),
         );
@@ -433,7 +432,7 @@ impl App {
             head = head.push(minor("Mark read", Msg::Act(Action::Read)))
         }
         head = head.push(minor("Details", Msg::Show(Panel::Room)));
-        let mut body = column![head, rule::horizontal(1)].spacing(12);
+        let mut body = column![head, rule::horizontal(1)].spacing(MD);
         if self.timeline.is_none() {
             if self.loading {
                 body = body.push(text("Opening conversation…"))
@@ -455,7 +454,7 @@ impl App {
                 } else {
                     "Showing the latest 500 messages"
                 })
-                .size(13),
+                .size(CAPTION),
             )
         }
         if self.lines.is_empty() {
@@ -472,7 +471,10 @@ impl App {
                 _ => "",
             };
             let mut detail = column![
-                text(&line.sender).font(BOLD).size(14).style(text::primary),
+                text(&line.sender)
+                    .font(BOLD)
+                    .size(LABEL)
+                    .style(text::primary),
                 text(format!(
                     "{time}{state}{}{}",
                     if line.edited { "  •  edited" } else { "" },
@@ -488,11 +490,11 @@ impl App {
                     .find(|l| matches!(&l.id,ItemId::EventId(e) if e.as_str()==reply))
                     .map(|l| short(&l.body, 62))
                     .unwrap_or_else(|| short(reply, 28));
-                detail = detail.push(text(format!("↳ {preview}")).size(13))
+                detail = detail.push(text(format!("↳ {preview}")).size(CAPTION))
             }
-            detail = detail.push(text(&line.body).size(16));
+            detail = detail.push(text(&line.body).size(BODY));
             if !line.reactions.is_empty() {
-                detail = detail.push(text(&line.reactions).size(14))
+                detail = detail.push(text(&line.reactions).size(LABEL))
             }
             if line.receipts > 0 {
                 detail = detail.push(text(format!("Read by {}", line.receipts)).size(12))
@@ -503,9 +505,9 @@ impl App {
                     .padding(10)
                     .width(Fill)
                     .style(if picked {
-                        button::secondary
+                        control(Kind::Soft)
                     } else {
-                        button::subtle
+                        control(Kind::Quiet)
                     })
                     .on_press(Msg::Pick(line.id.clone())),
             );
@@ -534,7 +536,7 @@ impl App {
                     actions = if self.confirm {
                         actions.push(
                             button("Confirm")
-                                .style(button::danger)
+                                .style(control(Kind::Danger))
                                 .on_press(Msg::Act(Action::Redact(l.id.clone()))),
                         )
                     } else {
@@ -558,9 +560,10 @@ impl App {
             )
         }
         if !self.typing.is_empty() {
-            body = body.push(text(format!("{} typing…", self.typing)).size(13))
+            body = body.push(text(format!("{} typing…", self.typing)).size(CAPTION))
         }
         let composer = text_input("Write a message", &self.draft)
+            .style(input)
             .id("composer")
             .padding(12)
             .on_input(Msg::Draft)
@@ -569,11 +572,14 @@ impl App {
             row![
                 minor("File", Msg::Attach),
                 composer,
-                button("Send").padding(12).on_press_maybe(
-                    (!self.sending && !self.draft.trim().is_empty()).then_some(Msg::Send)
-                )
+                button("Send")
+                    .style(control(Kind::Primary))
+                    .padding(12)
+                    .on_press_maybe(
+                        (!self.sending && !self.draft.trim().is_empty()).then_some(Msg::Send)
+                    )
             ]
-            .spacing(8)
+            .spacing(SM)
             .align_y(Center),
         )
         .into()

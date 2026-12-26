@@ -1,7 +1,8 @@
+mod design;
 mod view;
 use client_core::Section;
 use iced::{
-    Size, Task, Theme,
+    Size, Task,
     futures::StreamExt,
     widget::{Id, operation},
 };
@@ -24,26 +25,24 @@ fn main() -> iced::Result {
             ..Default::default()
         })
         .centered()
-        .theme(|s: &App| {
-            if s.light {
-                Theme::Light
-            } else {
-                Theme::TokyoNight
-            }
-        })
+        .default_font(design::SANS)
+        .theme(|s: &App| design::theme(s.appearance.resolve(s.system)))
         .subscription(|_| {
-            iced::keyboard::listen().filter_map(|event| match event {
-                iced::keyboard::Event::KeyPressed {
-                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
-                    modifiers,
-                    ..
-                } => Some(Msg::Tab(modifiers.shift())),
-                iced::keyboard::Event::KeyPressed {
-                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
-                    ..
-                } => Some(Msg::Back),
-                _ => None,
-            })
+            iced::Subscription::batch([
+                iced::system::theme_changes().map(Msg::System),
+                iced::keyboard::listen().filter_map(|event| match event {
+                    iced::keyboard::Event::KeyPressed {
+                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
+                        modifiers,
+                        ..
+                    } => Some(Msg::Tab(modifiers.shift())),
+                    iced::keyboard::Event::KeyPressed {
+                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                        ..
+                    } => Some(Msg::Back),
+                    _ => None,
+                }),
+            ])
         })
         .run()
 }
@@ -110,6 +109,7 @@ enum Msg {
     Back,
     Tab(bool),
     Theme,
+    System(iced::theme::Mode),
     Security(u64, String),
     Recover,
     Backup,
@@ -140,7 +140,8 @@ struct App {
     rooms: Vec<Channel>,
     section: Section,
     filter: String,
-    light: bool,
+    appearance: design::Appearance,
+    system: iced::theme::Mode,
     panel: Panel,
     security: String,
     avatar: Option<iced::widget::image::Handle>,
@@ -171,13 +172,17 @@ impl App {
                 busy: true,
                 ..Default::default()
             },
-            Task::perform(auth::restore(), Msg::Session),
+            Task::batch([
+                Task::perform(auth::restore(), Msg::Session),
+                iced::system::theme().map(Msg::System),
+            ]),
         )
     }
 
     fn reset(&mut self) {
         *self = Self {
-            light: self.light,
+            appearance: self.appearance,
+            system: self.system,
             server: self.server.clone(),
             session: self.session + 1,
             generation: self.generation + 1,
@@ -239,7 +244,14 @@ impl App {
                     operation::focus_next()
                 };
             }
-            Msg::Theme => self.light = !self.light,
+            Msg::System(m) => self.system = m,
+            Msg::Theme => {
+                self.appearance = if self.appearance.resolve(self.system) {
+                    design::Appearance::Dark
+                } else {
+                    design::Appearance::Light
+                }
+            }
             Msg::Server(v) => self.server = v,
             Msg::Secret(v) => self.secret = v,
             Msg::User(v) => self.user = v,

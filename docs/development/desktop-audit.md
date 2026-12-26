@@ -1,0 +1,34 @@
+# Russy desktop audit and implementation plan
+
+Baseline commit 7ae778b. Source audit performed before changing the interface.
+The user profile and credential vault are outside the visual test fixture.
+
+| Area | Findings | Implementation order |
+| --- | --- | --- |
+| Foundations | Two stock Iced palettes, mixed padding and sizes, primary fill for selection, little differentiation of hover, muted, error and progress. No OS appearance, scaling, or shared icon system. | 1. Define semantic palettes, type, dimensions, controls, original line icons, focus and avatar primitives. |
+| Shell | Fixed 76 + 238 px columns and 800 px minimum, extra center padding, no independent member area. Notices push content down. | 2. Adaptive rail, collapsible sidebar, header, main surface and optional inspector. |
+| Navigation | Repeated text buttons, ungrouped invites and DMs, two-letter Spaces, clipped names and account ID, no mentions or room menus. The explore form mixes directory, join and creation. | 3. Compact rail, Space hierarchy, search, room rows, badges, menus and clearer room actions. |
+| Chat | Each row is a button with a full ID, UTC date, status and padding. Replies scan all events. No selection of text, day or read boundary. Window shifts on append and snaps while reading. | 4. Group by author and local time, anchor the visible page, preserve history and make references navigable. |
+| Actions | Selected row inserts another row above input. One reaction, no clipboard or keyboard equivalent. | 5. Overlay toolbar and menus, emoji choices, explicit destructive confirmation and permission checks. |
+| Writing | Single line, drafts and replies lost on room change, editing replaces draft, no upload feedback. | 6. Multiline composer, configurable send key, contextual preview and per-room drafts. |
+| Media | Avatar fetched per opening, no cache. Attachments sent as binary, no previews, type or size. Downloads buffer in memory. | 7. SDK-mediated previews, capped decoding and cache, upload feedback, safe saving, retry and viewer. |
+| Security | Strict SDK shields collapsed to generic text, all decryption failures attributed to missing keys. Backup download after decryption failure already configured. Device summary uses debug output. | 8. Separate room encryption, message shields, missing keys, recovery and device trust. Preserve SDK send guard. |
+| People | Joined member list inside room details, IDs and raw power only. Account name missing. No profile or search. | 9. Collapsible searchable member list, profiles, roles and guarded moderation, account controls. |
+| Access | Login detects flows and validates HTTPS but lacks field labels and clear stages. Settings is a single column. Forget and logout have no confirmation. | 10. Branded sign-in, validation, settings categories and confirmations. |
+| Accessibility and cost | Tab and Escape only. Many small labels. Watch reprojects up to 500 events per change, draws 60 and formats every date each view. All rooms rebuilt each poll. No direct network or file access found in view. Keyring work already uses a blocking worker. | 11. Keyboard paths, small-window checks, measured rendering, bounded work, tests, screenshots, documentation. |
+
+Keep Rust, Iced, tiny-skia, Tokio, and the SDK. Keep the single sync loop,
+stale-session fences, HTTPS discovery, credential handling and explicit public
+receipts. Use conventional commits on a topic branch for review. For each stage
+review the diff, format, check the workspace, check formatting, then run locked
+check, tests and Clippy with warnings denied. Use loopback fixtures for tests
+and native rendering. Record actual platform coverage and any gaps. Real
+account verification follows the separate manual checklist.
+
+## Implementation notes
+
+The reviewed baseline window showed blue-grey channel buttons, monospace
+headings, repeated event cards and low-contrast inputs. The native palette now
+follows Iced system appearance, with a dark fallback. The desktop uses
+Helvetica Neue on macOS, Segoe UI on Windows and system sans on Linux. Text
+contrast is covered by a unit test for both palettes.
