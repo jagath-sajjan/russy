@@ -1,0 +1,256 @@
+use super::*;
+use iced::widget::{column, hover};
+impl App {
+    pub(super) fn timeline_view(&self) -> View<'_> {
+        let p = self.colors();
+        let mut feed = Column::new().width(Fill).padding([SM, SM]);
+        if !self.query.is_empty() {
+            let q = self.query.to_lowercase();
+            let mut count = 0;
+            for l in self
+                .lines
+                .iter()
+                .rev()
+                .filter(|l| {
+                    l.body.to_lowercase().contains(&q) || l.name.to_lowercase().contains(&q)
+                })
+                .take(60)
+            {
+                count += 1;
+                feed = feed.push(
+                    button(
+                        column![
+                            text(&l.name).font(BOLD).size(LABEL),
+                            text(short(&l.body, 120)).size(LABEL)
+                        ]
+                        .spacing(XS),
+                    )
+                    .on_press(Msg::Jump(l.id.clone()))
+                    .style(control(Kind::Quiet))
+                    .padding(SM)
+                    .width(Fill),
+                );
+            }
+            if count == 0 {
+                feed = feed.push(text("No matches in loaded messages").color(p.muted));
+            }
+            return list(feed).height(Fill).into();
+        }
+        let range = self.range();
+        let top = if self.loading {
+            text("Loading history…").size(CAPTION).color(p.muted).into()
+        } else if range.start > 0 || (!self.end && self.lines.len() < 500) {
+            button(text("Load earlier messages").size(CAPTION).color(p.accent))
+                .style(control(Kind::Quiet))
+                .on_press(Msg::More)
+                .padding(SM)
+                .into()
+        } else {
+            text(if self.end {
+                "Start of history"
+            } else {
+                "Latest 500 messages"
+            })
+            .size(CAPTION)
+            .color(p.muted)
+            .into()
+        };
+        let top: View = top;
+        feed = feed.push(container(top).center_x(Fill));
+        if self.lines.is_empty() {
+            feed = feed.push(
+                container(text("No messages yet").color(p.muted))
+                    .padding(XL)
+                    .center_x(Fill),
+            );
+        }
+        let mut previous: Option<&Line> = None;
+        for line in &self.lines[range] {
+            let Some(d) = self.history.visible.get(&line.id) else {
+                continue;
+            };
+            let same_day = previous.is_some_and(|l| self.history.visible[&l.id].date == d.date);
+            if !same_day {
+                feed = feed.push(
+                    container(
+                        row![
+                            divider(),
+                            text(&d.date).size(CAPTION).color(p.muted),
+                            divider()
+                        ]
+                        .align_y(Center)
+                        .spacing(MD),
+                    )
+                    .padding([SM, MD]),
+                );
+            }
+            if line.unread_start {
+                feed = feed.push(
+                    row![
+                        divider(),
+                        text("Unread").size(CAPTION).color(p.accent),
+                        divider()
+                    ]
+                    .spacing(SM)
+                    .align_y(Center),
+                );
+            }
+            let grouped = previous.is_some_and(|prev| history::grouped(prev, line, same_day));
+            feed = feed.push(self.message(line, d, grouped));
+            previous = Some(line);
+        }
+        if self.back > 0 {
+            feed = feed.push(
+                container(minor("Newer messages", Msg::Newer))
+                    .center_x(Fill)
+                    .padding(SM),
+            );
+        }
+        let scroller = list(feed)
+            .anchor_bottom()
+            .id("history")
+            .height(Fill)
+            .on_scroll(|v| Msg::Scrolled(v.absolute_offset().y));
+        if self.back == 0 && !self.history.away {
+            return scroller.into();
+        }
+        let label = if self.history.new > 0 {
+            format!("{} new · Jump to latest", self.history.new)
+        } else {
+            "Jump to latest".into()
+        };
+        let jump = button(text(label).size(CAPTION))
+            .padding([SM, MD])
+            .style(control(Kind::Primary))
+            .on_press(Msg::Latest);
+        stack![
+            scroller,
+            container(jump)
+                .align_right(Fill)
+                .align_bottom(Fill)
+                .padding(LG)
+        ]
+        .into()
+    }
+
+    fn message<'a>(&'a self, l: &'a Line, d: &'a history::Display, grouped: bool) -> View<'a> {
+        let p = self.colors();
+        let mut detail = Column::new().width(Fill).spacing(XS);
+        let gutter = if grouped {
+            tip(
+                container(text(&d.time).size(11).color(p.muted)).center_x(FACE),
+                &d.full,
+            )
+        } else {
+            let name = tip(
+                text(short(&l.name, 42))
+                    .size(15)
+                    .font(BOLD)
+                    .color(if l.own { p.accent } else { p.text }),
+                &l.sender,
+            );
+            detail = detail.push(
+                row![
+                    name,
+                    tip(text(&d.time).size(CAPTION).color(p.muted), &d.full)
+                ]
+                .spacing(SM)
+                .align_y(Center),
+            );
+            tip(
+                self.face(&l.name, &l.sender, l.avatar.as_deref(), FACE),
+                &l.sender,
+            )
+        };
+        if let Some(reply) = &l.reply {
+            if let Some(original) = self
+                .history
+                .index
+                .get(reply)
+                .and_then(|i| self.lines.get(*i))
+            {
+                let preview = format!(
+                    "↳  {}   {}",
+                    short(&original.name, 24),
+                    short(&original.body, 72)
+                );
+                detail = detail.push(
+                    button(text(preview).size(LABEL).color(p.secondary))
+                        .style(control(Kind::Quiet))
+                        .padding(2)
+                        .on_press(Msg::Jump(original.id.clone())),
+                );
+            } else {
+                detail = detail.push(
+                    text("↳  Original message outside loaded history")
+                        .size(CAPTION)
+                        .color(p.muted),
+                );
+            }
+        }
+        if !l.warning.is_empty() {
+            detail = detail.push(text(l.warning).color(p.warning).size(CAPTION));
+        }
+        detail = detail.push(selectable::body(&d.content, &l.id));
+        if !l.reactions.is_empty() {
+            detail = detail.push(
+                container(text(&l.reactions).size(LABEL))
+                    .padding([XS, SM])
+                    .style(move |_| surface(p.raised, RADIUS)),
+            );
+        }
+        let mut meta = vec![];
+        if l.edited {
+            meta.push("Edited".to_owned());
+        }
+        if l.receipts > 0 {
+            meta.push(format!("Read by {}", l.receipts));
+        }
+        if l.delivery != Delivery::Sent {
+            meta.push(if l.delivery == Delivery::Failed {
+                "Send failed".into()
+            } else {
+                "Queued".into()
+            });
+        }
+        if !meta.is_empty() {
+            detail = detail.push(text(meta.join("   ·   ")).size(CAPTION).color(
+                if l.delivery == Delivery::Failed {
+                    p.error
+                } else {
+                    p.muted
+                },
+            ));
+        }
+        let active = self.picked.as_ref() == Some(&l.id);
+        let padding = if grouped { 2. } else { SM };
+        let avatar: View = if grouped {
+            hover(space::horizontal().width(FACE), gutter)
+        } else {
+            gutter
+        };
+        let content = row![avatar, detail].spacing(MD);
+        let region = container(content)
+            .padding(iced::Padding {
+                top: padding,
+                bottom: 2.,
+                left: MD,
+                right: MD,
+            })
+            .width(Fill)
+            .style(move |_| {
+                surface(
+                    if active {
+                        p.selected.scale_alpha(0.65)
+                    } else {
+                        iced::Color::TRANSPARENT
+                    },
+                    RADIUS,
+                )
+            });
+        mouse_area(region)
+            .on_press(Msg::Pick(l.id.clone()))
+            .on_right_press(Msg::Pick(l.id.clone()))
+            .into()
+    }
+}

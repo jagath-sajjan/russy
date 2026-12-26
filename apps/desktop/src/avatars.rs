@@ -13,9 +13,12 @@ impl App {
         };
         let mut uris = Vec::new();
         for url in self
-            .rooms
+            .lines
             .iter()
-            .filter_map(|r| r.avatar.as_ref())
+            .rev()
+            .take(60)
+            .filter_map(|l| l.avatar.as_ref())
+            .chain(self.rooms.iter().filter_map(|r| r.avatar.as_ref()))
             .take(MAX)
         {
             if !self.avatars.contains_key(url) && self.fetching.insert(url.clone()) {

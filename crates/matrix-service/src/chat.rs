@@ -19,6 +19,12 @@ pub enum Delivery {
 pub struct Line {
     pub id: ItemId,
     pub sender: String,
+    pub name: String,
+    pub avatar: Option<String>,
+    pub unread_start: bool,
+    pub can_reply: bool,
+    pub removed: bool,
+    pub locked: bool,
     pub body: String,
     pub own: bool,
     pub time: u64,
@@ -48,7 +54,23 @@ fn line(item: &EventTimelineItem) -> Option<Line> {
         Some(EventSendState::SendingFailed { .. }) => Delivery::Failed,
         _ => Delivery::Sent,
     };
+    let profile = match item.sender_profile() {
+        matrix_sdk_ui::timeline::TimelineDetails::Ready(profile) => Some(profile),
+        _ => None,
+    };
     Some(Line {
+        name: profile
+            .and_then(|p| p.display_name.as_deref())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| item.sender().localpart())
+            .to_owned(),
+        avatar: profile
+            .and_then(|p| p.avatar_url.as_ref())
+            .map(ToString::to_string),
+        unread_start: false,
+        can_reply: item.can_be_replied_to(),
+        removed: content.is_redacted(),
+        locked: content.is_unable_to_decrypt(),
         id: item.identifier(),
         warning: crate::crypto::warning(item),
         media: content
@@ -94,14 +116,21 @@ pub async fn watch(timeline: Arc<Timeline>) -> impl Stream<Item = Vec<Line>> + u
         .then(move |_| {
             let timeline = timeline.clone();
             async move {
-                let mut lines: Vec<_> = timeline
-                    .items()
-                    .await
-                    .iter()
-                    .rev()
-                    .filter_map(|i| i.as_event().and_then(line))
-                    .take(500)
-                    .collect();
+                let mut lines: Vec<Line> = vec![];
+                for item in timeline.items().await.iter().rev() {
+                    if let Some(message) = item.as_event().and_then(line) {
+                        lines.push(message);
+                        if lines.len() == 500 {
+                            break;
+                        }
+                    } else if matches!(
+                        item.as_virtual(),
+                        Some(matrix_sdk_ui::timeline::VirtualTimelineItem::ReadMarker)
+                    ) && let Some(next) = lines.last_mut()
+                    {
+                        next.unread_start = true;
+                    }
+                }
                 lines.reverse();
                 lines
             }

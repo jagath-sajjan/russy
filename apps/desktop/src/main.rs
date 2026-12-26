@@ -1,5 +1,6 @@
 mod avatars;
 mod design;
+mod history;
 mod icons;
 mod view;
 use client_core::Section;
@@ -114,6 +115,10 @@ enum Msg {
     History(u64, Outcome<bool>),
     Latest,
     Pick(ItemId),
+    Scrolled(f32),
+    Jump(ItemId),
+    Newer,
+    SelectText(ItemId, iced::widget::text_editor::Action),
     Reply,
     Edit,
     Redact,
@@ -173,6 +178,7 @@ struct App {
     selected: String,
     timeline: Option<Arc<Timeline>>,
     lines: Vec<Line>,
+    history: history::History,
     watch: Option<iced::task::Handle>,
     poll: Option<iced::task::Handle>,
     typing: String,
@@ -228,6 +234,7 @@ impl App {
         self.timeline = None;
         self.selected.clear();
         self.lines.clear();
+        self.history = Default::default();
         self.draft.clear();
         self.secret.clear();
         self.typing.clear();
@@ -458,14 +465,36 @@ impl App {
                 }
             }
             Msg::Typing(n, s) if n == g => self.typing = s,
-            Msg::Lines(n, v) if n == g => {
-                let latest = self.lines.last().map(|l| &l.id) != v.last().map(|l| &l.id);
-                self.lines = v;
-                if latest && self.back == 0 {
+            Msg::Lines(n, v) if n == g => return self.update_lines(v),
+            Msg::Scrolled(y) => {
+                self.history.away = y > 24.;
+                if !self.history.away && self.back == 0 {
+                    self.history.new = 0;
+                }
+            }
+            Msg::Jump(id) => {
+                if let Some(i) = self.lines.iter().position(|l| l.id == id) {
+                    self.query.clear();
+                    self.find = false;
+                    self.picked = Some(id);
+                    self.back = self.lines.len() - i - 1;
+                    self.prepare_page();
                     return bottom();
                 }
             }
-
+            Msg::Newer => {
+                self.back = self.back.saturating_sub(50);
+                self.prepare_page();
+                return operation::snap_to_end("history");
+            }
+            Msg::SelectText(id, a) => {
+                if !a.is_edit()
+                    && let Some(display) = self.history.visible.get_mut(&id)
+                {
+                    display.content.perform(a);
+                    self.picked = Some(id);
+                }
+            }
             Msg::Draft(v) if !self.sending => {
                 self.draft = v;
                 let active = !self.draft.is_empty();
@@ -512,6 +541,9 @@ impl App {
                         self.reply = None;
                         self.picked = None;
                         self.back = 0;
+                        self.history.away = false;
+                        self.history.new = 0;
+                        self.prepare_page();
                         self.last_notice = None;
                         if let Some(t) = self.timeline.clone() {
                             return Task::batch([
@@ -531,6 +563,8 @@ impl App {
             Msg::More if !self.loading => {
                 if client_core::page(self.lines.len(), self.back).start > 0 {
                     self.back = (self.back + 50).min(self.lines.len().saturating_sub(60));
+                    self.prepare_page();
+                    return bottom();
                 } else if let Some(t) = self.timeline.clone() {
                     self.loading = true;
                     return Task::perform(chat::older(t), move |r| Msg::History(g, r));
@@ -541,13 +575,17 @@ impl App {
                 match r {
                     Ok(end) => {
                         self.end = end;
-                        self.back = self.lines.len().saturating_sub(60)
+                        self.back = self.lines.len().saturating_sub(60);
+                        self.prepare_page();
                     }
                     Err(e) => self.notice = e,
                 }
             }
             Msg::Latest => {
                 self.back = 0;
+                self.history.away = false;
+                self.history.new = 0;
+                self.prepare_page();
                 return bottom();
             }
             Msg::Pick(id) => {
@@ -777,7 +815,7 @@ impl App {
 }
 
 fn bottom() -> Task<Msg> {
-    operation::snap_to_end(Id::new("history"))
+    operation::snap_to("history", operation::RelativeOffset::START)
 }
 
 #[cfg(test)]

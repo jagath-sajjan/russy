@@ -1,3 +1,5 @@
+mod selectable;
+mod timeline;
 use super::*;
 mod components;
 mod navigation;
@@ -276,87 +278,7 @@ impl App {
             }
             return body.into();
         }
-        let q = self.query.to_lowercase();
-        let matches: Vec<_> = self
-            .lines
-            .iter()
-            .filter(|l| q.is_empty() || l.body.to_lowercase().contains(&q))
-            .collect();
-        let range = client_core::page(matches.len(), self.back);
-        let mut list = Column::new().spacing(5).padding(6).width(Fill);
-        if self.loading {
-            list = list.push(text("Loading history…"))
-        } else if range.start > 0 || (!self.end && self.lines.len() < 500) {
-            list = list.push(minor("Earlier messages", Msg::More))
-        } else {
-            list = list.push(
-                text(if self.end {
-                    "Start of history"
-                } else {
-                    "Showing the latest 500 messages"
-                })
-                .size(CAPTION),
-            )
-        }
-        if self.lines.is_empty() {
-            list = list.push(text("No messages loaded yet."))
-        }
-        for line in &matches[range] {
-            let time = jiff::Timestamp::from_millisecond(line.time as i64)
-                .map(|t| t.strftime("%b %d  %H:%M UTC").to_string())
-                .unwrap_or_default();
-            let state = match line.delivery {
-                Delivery::Failed => "  •  Failed",
-                Delivery::Queued => "  •  Queued",
-                Delivery::Sent if line.own => "  •  Sent",
-                _ => "",
-            };
-            let mut detail = column![
-                text(&line.sender)
-                    .font(BOLD)
-                    .size(LABEL)
-                    .style(text::primary),
-                text(format!(
-                    "{time}{state}{}{}",
-                    if line.edited { "  •  edited" } else { "" },
-                    line.warning
-                ))
-                .size(12)
-            ]
-            .spacing(3);
-            if let Some(reply) = &line.reply {
-                let preview = self
-                    .lines
-                    .iter()
-                    .find(|l| matches!(&l.id,ItemId::EventId(e) if e.as_str()==reply))
-                    .map(|l| short(&l.body, 62))
-                    .unwrap_or_else(|| short(reply, 28));
-                detail = detail.push(text(format!("↳ {preview}")).size(CAPTION))
-            }
-            detail = detail.push(text(&line.body).size(BODY));
-            if !line.reactions.is_empty() {
-                detail = detail.push(text(&line.reactions).size(LABEL))
-            }
-            if line.receipts > 0 {
-                detail = detail.push(text(format!("Read by {}", line.receipts)).size(12))
-            }
-            let picked = self.picked.as_ref() == Some(&line.id);
-            list = list.push(
-                button(detail)
-                    .padding(10)
-                    .width(Fill)
-                    .style(if picked {
-                        control(Kind::Soft)
-                    } else {
-                        control(Kind::Quiet)
-                    })
-                    .on_press(Msg::Pick(line.id.clone())),
-            );
-        }
-        body = body.push(scrollable(list).id("history").height(Fill));
-        if self.back > 0 {
-            body = body.push(minor("Jump to latest", Msg::Latest))
-        }
+        body = body.push(self.timeline_view());
         if let Some(l) = self.picked() {
             let mut actions = row![minor("Close", Msg::Back)].spacing(5);
             if l.delivery == Delivery::Failed {

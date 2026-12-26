@@ -37,3 +37,10 @@ The shell collapses to one pane beside the rail below 780 logical pixels.
 Members replace the center below 1040 pixels. Space and room badges use the
 SDK unread and mention counters. Original line icons are part of Russy under
 the repository license. They use tiny-skia, already the Iced renderer.
+
+The conversation uses a bottom-anchored scroll view with 60 rendered events
+and up to 500 projected messages. Arrival while reading preserves the old page.
+The SDK read marker splits groups, as do replies, local date changes and
+five-minute gaps. A selectable read-only body passes wheel input to the parent.
+Search returns the newest 60 matching loaded events. A reply or result opens
+a page ending at the referenced message.
