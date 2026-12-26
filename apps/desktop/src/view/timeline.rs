@@ -188,10 +188,27 @@ impl App {
                 );
             }
         }
-        if !l.warning.is_empty() {
-            detail = detail.push(text(l.warning).color(p.warning).size(CAPTION));
+        if let Some(w) = l.warning {
+            let color = if w.serious { p.error } else { p.warning };
+            detail = detail.push(tip(
+                row![
+                    glyph(Icon::Alert, color, 16),
+                    text(if w.serious {
+                        "Authenticity warning"
+                    } else {
+                        "Unverified identity"
+                    })
+                    .size(CAPTION)
+                    .color(color)
+                ]
+                .spacing(XS)
+                .align_y(Center),
+                w.reason,
+            ));
         }
-        if let Some(file) = &l.media {
+        if l.locked {
+            detail = detail.push(self.locked(l));
+        } else if let Some(file) = &l.media {
             if l.body != file.filename {
                 detail = detail.push(selectable::body(&d.content, &l.id));
             }
@@ -207,6 +224,9 @@ impl App {
             );
         }
         let mut meta = vec![];
+        if l.decrypted && !grouped {
+            meta.push("Decrypted".into());
+        }
         if l.edited {
             meta.push("Edited".to_owned());
         }

@@ -58,3 +58,10 @@ sources. Workers cap input for decoding at 20 MiB and decoder allocation at
 and fits it within 2560 pixels. SDK HTTP responses are still buffered before
 the byte check. arboard supplies pasted images when the native clipboard has
 no text. Pasted, picked and dropped files need a separate Upload action.
+
+Security uses the strict Matrix SDK shield code and independent decryption
+metadata. Retry asks the SDK to try the selected Megolm session again using
+available keys. Recovery remains explicit. The device list uses the server's
+sessions and locally known SDK trust. Outbound SAS is restricted to the
+account's other devices. Only an explicit comparison can confirm a match.
+Remote sign-out reports failure if the server requests additional authentication.

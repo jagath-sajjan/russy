@@ -60,6 +60,9 @@ impl App {
         if let Some((id, preview)) = &self.images.viewer {
             screen = screen.push(self.viewer(id, preview));
         }
+        if let Some(c) = &self.comparison {
+            screen = screen.push(self.dialog(self.comparison(c)));
+        }
         screen.into()
     }
     pub(super) fn dialog<'a>(&self, body: View<'a>) -> View<'a> {
@@ -80,6 +83,24 @@ impl App {
         let p = self.colors();
         let mut options = column![].spacing(XS);
         match menu {
+            Menu::Revoke(id) => {
+                options = options
+                    .push(title("Sign out device?"))
+                    .push(text(id))
+                    .push(text(
+                        "Make sure you have a separate copy of your recovery key.",
+                    ))
+                    .push(
+                        button("Sign out device")
+                            .padding(SM)
+                            .style(control(Kind::Danger))
+                            .on_press(Msg::Revoke(id.clone())),
+                    );
+            }
+            Menu::Logout => {
+                options=options.push(title("Sign out of Russy?")).push(text("Check your key backup first. Local history and drafts will become inaccessible.")).push(button("Sign out").padding(SM).style(control(Kind::Danger)).on_press(Msg::Logout));
+            }
+
             Menu::Message => {
                 if let Some(line) = self.picked() {
                     return self.tools(line, true);

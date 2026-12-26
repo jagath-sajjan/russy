@@ -8,6 +8,7 @@ pub mod crypto;
 mod fixture;
 pub mod media;
 pub mod sync;
+pub mod verification;
 pub fn add(left: u64, right: u64) -> u64 {
     left + right
 }

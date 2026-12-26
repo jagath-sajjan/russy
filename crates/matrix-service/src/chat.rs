@@ -30,7 +30,9 @@ pub struct Line {
     pub time: u64,
     pub delivery: Delivery,
     pub receipts: usize,
-    pub warning: &'static str,
+    pub warning: Option<crate::crypto::Warning>,
+    pub decrypted: bool,
+    pub session_id: Option<String>,
     pub edited: bool,
     pub editable: bool,
     pub reply: Option<String>,
@@ -43,7 +45,7 @@ fn line(item: &EventTimelineItem) -> Option<Line> {
     let body = if let Some(msg) = content.as_message() {
         msg.body().to_owned()
     } else if content.is_unable_to_decrypt() {
-        "Cannot decrypt • room key unavailable".into()
+        "This device cannot decrypt this message yet.".into()
     } else if content.is_redacted() {
         "Message removed".into()
     } else {
@@ -73,6 +75,13 @@ fn line(item: &EventTimelineItem) -> Option<Line> {
         locked: content.is_unable_to_decrypt(),
         id: item.identifier(),
         warning: crate::crypto::warning(item),
+        decrypted: item.encryption_info().is_some() && !content.is_unable_to_decrypt(),
+        session_id: match content.as_unable_to_decrypt() {
+            Some(matrix_sdk_ui::timeline::EncryptedMessage::MegolmV1AesSha2 {
+                session_id, ..
+            }) => Some(session_id.clone()),
+            _ => None,
+        },
         media: content
             .as_message()
             .and_then(|m| crate::media::attachment(m.msgtype())),

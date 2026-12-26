@@ -316,3 +316,30 @@ async fn encrypted_file_round_trip() {
     media::download(t, file, saved.clone()).await.unwrap();
     assert!(tokio::fs::read(saved).await.unwrap() == bytes);
 }
+
+#[tokio::test]
+async fn own_device_is_never_a_remote_target() {
+    let (server, client) = logged_in().await;
+    Mock::given(path_regex(".*/devices$")).respond_with(ResponseTemplate::new(200).set_body_json(json!({"devices":[{"device_id":"TEST"},{"device_id":"UNKNOWN","display_name":"Second device"}]}))).mount(&server).await;
+    let status = crate::crypto::status(client.clone()).await;
+    let devices = status.devices.unwrap();
+    assert!(devices[0].current);
+    assert!(!devices[1].current);
+    assert_eq!(devices[1].verified, None);
+    assert!(
+        crate::crypto::revoke(client.clone(), "TEST".into())
+            .await
+            .is_err()
+    );
+    let (_, rx) = tokio::sync::oneshot::channel();
+    assert!(
+        crate::verification::verify(
+            client,
+            "TEST".into(),
+            |_| panic!("unexpected comparison"),
+            rx
+        )
+        .await
+        .is_err()
+    );
+}

@@ -1,4 +1,5 @@
 mod compose;
+mod security;
 mod transfer;
 use compose::{Draft, Intent};
 mod avatars;
@@ -67,12 +68,21 @@ enum Panel {
 
 #[derive(Clone)]
 enum Menu {
+    Revoke(String),
+    Logout,
     Message,
     Remove(ItemId),
     Emoji(Option<ItemId>),
     Community,
     Channel(String),
     Room,
+}
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Page {
+    #[default]
+    Account,
+    Devices,
+    Recovery,
 }
 #[derive(Clone)]
 enum Msg {
@@ -144,7 +154,16 @@ enum Msg {
     Tab(bool),
     Theme,
     System(iced::theme::Mode),
-    Security(u64, String),
+    Security(u64, Arc<crypto::Status>),
+    Settings(Page),
+    Refresh,
+    Revoke(String),
+    Verify(String),
+    Compare(u64, u64, String),
+    Decide(bool),
+    Verified(u64, u64, Outcome<()>),
+    Decrypt(String),
+    Keys(u64, Outcome<()>),
     Recover,
     Backup,
 }
@@ -177,7 +196,12 @@ struct App {
     appearance: design::Appearance,
     system: iced::theme::Mode,
     panel: Panel,
-    security: String,
+    security: Arc<crypto::Status>,
+    page: Page,
+    refreshing: bool,
+    keys_busy: bool,
+    comparison: Option<security::Comparison>,
+    verification: u64,
     avatars: std::collections::HashMap<String, Option<iced::widget::image::Handle>>,
     fetching: std::collections::HashSet<String>,
     width: f32,
@@ -303,6 +327,12 @@ impl App {
         }
     }
     fn dispatch(&mut self, msg: Msg) -> Task<Msg> {
+        if self.comparison.is_some() && matches!(msg, Msg::Back | Msg::Dismiss) {
+            self.comparison = None;
+            self.verification += 1;
+            return Task::none();
+        }
+
         let g = self.generation;
         let sid = self.session;
         match msg {
@@ -704,6 +734,47 @@ impl App {
                     });
                 }
             }
+            Msg::Settings(page) => {
+                self.page = page;
+                return self.update(Msg::Show(Panel::Account));
+            }
+            Msg::Refresh => return self.refresh_trust(),
+            Msg::Verify(id) => return self.verify(id),
+            Msg::Compare(s, v, code) if s == sid && v == self.verification => {
+                if let Some(c) = &mut self.comparison {
+                    c.code = Some(code)
+                }
+            }
+            Msg::Decide(value) => {
+                if let Some(c) = &mut self.comparison
+                    && c.code.is_some()
+                    && let Some(tx) = c.decision.take()
+                {
+                    let _ = tx.send(value);
+                }
+            }
+            Msg::Verified(s, v, r) if s == sid && v == self.verification => {
+                self.comparison = None;
+                self.notice = r.err().unwrap_or("Device verified.");
+                return self.refresh_trust();
+            }
+            Msg::Revoke(id) => {
+                self.menu = None;
+                if let Some(client) = self.client.clone() {
+                    return Task::perform(crypto::revoke(client, id), move |r| Msg::Done(g, r));
+                }
+            }
+            Msg::Decrypt(session) => {
+                if let Some(t) = self.timeline.clone() {
+                    self.notice = "Retrying decryption with available keys…";
+                    return Task::perform(
+                        async move {
+                            t.retry_decryption([session]).await;
+                        },
+                        move |_| Msg::Done(g, Ok(())),
+                    );
+                }
+            }
             Msg::Show(panel) => {
                 self.menu = None;
                 if self.narrow() {
@@ -713,14 +784,21 @@ impl App {
                 self.field.clear();
                 self.secret.clear();
                 self.panel = panel;
-                if panel == Panel::Account
-                    && let Some(client) = self.client.clone()
-                {
-                    return Task::perform(crypto::status(client), move |s| Msg::Security(sid, s));
+                if panel == Panel::Account && (self.page != Page::Account) {
+                    return self.refresh_trust();
                 }
             }
-            Msg::Security(s, value) if s == sid => self.security = value,
-            Msg::Recover | Msg::Backup => {
+            Msg::Security(s, value) if s == sid => {
+                self.refreshing = false;
+                self.security = value;
+            }
+            Msg::Keys(s, r) if s == sid => {
+                self.keys_busy = false;
+                self.notice = r.err().unwrap_or("Key settings updated.");
+                return self.refresh_trust();
+            }
+            Msg::Recover | Msg::Backup if !self.keys_busy => {
+                self.keys_busy = true;
                 if let Some(client) = self.client.clone() {
                     let key = std::mem::take(&mut self.secret);
                     let backup = matches!(msg, Msg::Backup);
@@ -733,16 +811,14 @@ impl App {
                                 crypto::recover(client, key).await
                             }
                         },
-                        move |r| Msg::Done(g, r),
+                        move |r| Msg::Keys(sid, r),
                     );
                 }
             }
             Msg::Done(n, result) if n == g => {
                 self.notice = result.err().unwrap_or("");
-                if self.panel == Panel::Account
-                    && let Some(client) = self.client.clone()
-                {
-                    return Task::perform(crypto::status(client), move |s| Msg::Security(sid, s));
+                if self.panel == Panel::Account {
+                    return self.refresh_trust();
                 }
             }
             Msg::Back if self.images.viewer.is_some() => self.images.viewer = None,

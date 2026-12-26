@@ -15,7 +15,7 @@ pub fn settings() -> EncryptionSettings {
 
 pub fn label(room: &Room) -> &'static str {
     match room.encryption_state() {
-        EncryptionState::Encrypted => "E2EE room",
+        EncryptionState::Encrypted => "End-to-end encrypted room",
         EncryptionState::NotEncrypted => "Unencrypted room",
         _ => "Encryption unknown",
     }
@@ -36,30 +36,115 @@ pub async fn check(room: &Room) -> Outcome<()> {
     known(state)
 }
 
-pub fn warning(event: &EventTimelineItem) -> &'static str {
-    if event.send_state().is_some() {
-        return "";
-    }
-    match event.get_shield(true) {
-        TimelineEventShieldState::Red { .. } => " • authenticity warning",
-        TimelineEventShieldState::Grey { .. } => " • unverified",
-        _ => "",
-    }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Warning {
+    pub serious: bool,
+    pub reason: &'static str,
+}
+pub fn warning(event: &EventTimelineItem) -> Option<Warning> {
+    use matrix_sdk_ui::timeline::TimelineEventShieldStateCode::*;
+    let (serious, code) = match event.get_shield(true) {
+        TimelineEventShieldState::Red { code } => (true, code),
+        TimelineEventShieldState::Grey { code } => (false, code),
+        TimelineEventShieldState::None => return None,
+    };
+    Some(Warning {
+        serious,
+        reason: match code {
+            AuthenticityNotGuaranteed => {
+                "There is not enough information to confirm who sent this message."
+            }
+            UnknownDevice => "The sending device is unknown to this session.",
+            UnsignedDevice => "The sender has not verified the sending device.",
+            UnverifiedIdentity => "You have not verified this sender’s identity.",
+            VerificationViolation => {
+                "The sender’s previously verified identity has changed. Verify it again."
+            }
+            MismatchedSender => "The encryption session belongs to a different sender.",
+            SentInClear => "This message was sent unencrypted in an encrypted room.",
+        },
+    })
 }
 
-pub async fn status(client: Client) -> String {
+#[derive(Clone)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub verified: Option<bool>,
+    pub current: bool,
+}
+#[derive(Clone, Default)]
+pub struct Status {
+    pub trust: &'static str,
+    pub signing: &'static str,
+    pub backup: &'static str,
+    pub recovery: &'static str,
+    pub devices: Option<Vec<Device>>,
+}
+
+pub async fn status(client: Client) -> Status {
+    use matrix_sdk::encryption::{
+        VerificationState, backups::BackupState, recovery::RecoveryState,
+    };
     let crypto = client.encryption();
     let signed = crypto
         .cross_signing_status()
         .await
         .is_some_and(|keys| keys.is_complete());
-    format!(
-        "Device trust   {:?}\nCross-signing keys   {}\nBackup   {:?}\nRecovery   {:?}",
-        crypto.verification_state().get(),
-        if signed { "available" } else { "incomplete" },
-        crypto.backups().state(),
-        crypto.recovery().state()
-    )
+    let trust = match crypto.verification_state().get() {
+        VerificationState::Verified => "Verified",
+        VerificationState::Unverified => "Unverified",
+        VerificationState::Unknown => "Unknown",
+    };
+    let devices = if let (Some(user), Ok(list)) = (client.user_id(), client.devices().await) {
+        let known = crypto.get_user_devices(user).await.ok();
+        Some(
+            list.devices
+                .into_iter()
+                .map(|d| Device {
+                    current: Some(d.device_id.as_ref()) == client.device_id(),
+                    verified: known
+                        .as_ref()
+                        .and_then(|map| map.get(&d.device_id))
+                        .map(|d| d.is_verified()),
+                    id: d.device_id.to_string(),
+                    name: d.display_name.unwrap_or_else(|| "Unnamed device".into()),
+                })
+                .collect(),
+        )
+    } else {
+        None
+    };
+    Status {
+        trust,
+        signing: if signed {
+            "Keys available"
+        } else {
+            "Keys incomplete"
+        },
+        devices,
+        backup: match crypto.backups().state() {
+            BackupState::Unknown => "Unknown on this device",
+            BackupState::Enabled => "Enabled",
+            BackupState::Downloading => "Downloading",
+            BackupState::Creating => "Creating",
+            BackupState::Enabling => "Enabling",
+            BackupState::Resuming => "Resuming",
+            BackupState::Disabling => "Disabling",
+        },
+        recovery: match crypto.recovery().state() {
+            RecoveryState::Enabled => "Secrets available",
+            RecoveryState::Disabled => "Disabled",
+            RecoveryState::Unknown => "Unknown",
+            RecoveryState::Incomplete => "Some secrets missing",
+        },
+    }
+}
+pub async fn revoke(client: Client, id: String) -> Outcome<()> {
+    if client.device_id().is_none_or(|d| d.as_str() == id) {
+        return Err("Use Sign out on this device.");
+    }
+    client.delete_devices(&[id.into()],None).await.map(|_|()).map_err(|_|"Could not sign out the device. Your server may require re-authentication in another client.")
 }
 
 pub async fn recover(client: Client, key: String) -> Outcome<()> {

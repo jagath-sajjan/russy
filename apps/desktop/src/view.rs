@@ -1,6 +1,7 @@
 mod actions;
 mod attachments;
 mod composer;
+mod security;
 mod selectable;
 mod timeline;
 use super::*;
@@ -127,19 +128,37 @@ impl App {
     }
 
     fn account_view<'a>(&'a self, client: &'a Client) -> View<'a> {
-        scrollable(column![
-            row![title("Account"),space::horizontal(),minor("Close",Msg::Back)],
-            text(client.user_id().map_or("",|u|u.as_str())),text(client.homeserver().to_string()),
-            title("Appearance"),minor(if self.appearance.resolve(self.system){"Use dark theme"}else{"Use light theme"},Msg::Theme),
-            minor(if self.newline{"Enter inserts a line"}else{"Enter sends"},Msg::ToggleEnter),title("Device & security"),text(format!("Device   {}",client.device_id().map_or("",|d|d.as_str()))),
-            text(&self.security),text("Interactive device verification is unavailable. Use an existing recovery key to restore secrets.").size(LABEL),
-            text_input("Recovery key",&self.secret).secure(true).on_input(Msg::Secret).padding(10),
-            row![button("Recover keys").on_press_maybe((!self.secret.is_empty()).then_some(Msg::Recover)),minor("Enable backup",Msg::Backup),minor("Refresh",Msg::Show(Panel::Account))].spacing(SM),
-            rule::horizontal(1),text("Back up your keys before signing out. Local history will become inaccessible.").size(LABEL),
-            button("Sign out").style(control(Kind::Danger)).on_press(Msg::Logout)
-        ].spacing(LG).padding(12)).into()
+        let tabs = row![
+            minor("Account", Msg::Settings(Page::Account)),
+            minor("Devices", Msg::Settings(Page::Devices)),
+            minor("Recovery", Msg::Settings(Page::Recovery)),
+            minor("Close", Msg::Back)
+        ]
+        .spacing(SM)
+        .wrap();
+        let body: View = match self.page {
+            Page::Devices => self.security_view(true),
+            Page::Recovery => self.security_view(false),
+            Page::Account => column![
+                title("My account"),
+                text(client.user_id().map_or("", |u| u.as_str())),
+                text(client.homeserver().to_string()),
+                minor("Switch appearance", Msg::Theme),
+                minor(
+                    if self.newline {
+                        "Enter inserts a line"
+                    } else {
+                        "Enter sends"
+                    },
+                    Msg::ToggleEnter
+                ),
+                minor("Sign out…", Msg::Menu(Menu::Logout))
+            ]
+            .spacing(LG)
+            .into(),
+        };
+        list(column![tabs, body].spacing(XL)).into()
     }
-
     fn explore(&self) -> View<'_> {
         let mut body = column![
             row![
