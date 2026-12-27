@@ -134,6 +134,11 @@ message actions. No text is sent. Increase `PERF_ROOMS` for a large sidebar.
     PERF_ROOMS=1500 PERF_FRAMES=48 target/release/examples/capture
     ICED_BACKEND=tiny-skia PERF_FRAMES=48 target/release/examples/capture
 
+Use the following replay to exercise large scroll jumps, filtering and
+incremental room list changes, then inspect the sidebar around row 1,080.
+
+    SCENE=scroll-rooms PERF_ROOMS=1500 SHOT=target/rooms.png target/release/examples/capture
+
 Compare median and 95th percentile intervals at the same window size,
 display scale, refresh rate and power setting. A redraw interval includes
 display pacing. It measures a different part of the application from the

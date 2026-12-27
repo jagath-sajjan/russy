@@ -142,7 +142,7 @@ impl App {
             p,
         );
         if file.room != self.selected {
-            let destination = self.rooms.iter().find(|r| r.id == file.room);
+            let destination = self.room_by_id(&file.room);
             let room = destination.map_or_else(|| "another room".into(), |r| short(&r.name, 20));
             let label = if let Some(percent) = file.progress {
                 format!("Uploading to {room} · {percent}%")

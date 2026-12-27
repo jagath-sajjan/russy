@@ -190,7 +190,7 @@ impl App {
                     ));
             }
             Menu::Channel(id) => {
-                if let Some(c) = self.rooms.iter().find(|r| &r.id == id) {
+                if let Some(c) = self.room_by_id(id) {
                     options = options
                         .push(text(&c.name).font(BOLD))
                         .push(entry(Icon::Chat, "Open", Self::target(c), p))

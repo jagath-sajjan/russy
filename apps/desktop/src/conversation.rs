@@ -5,16 +5,20 @@ impl App {
         let g = self.generation;
         let sid = self.session;
         match msg {
+            Msg::RoomsScrolled(window) if window != self.navigation.window => {
+                self.navigation.window = window;
+                return self.load_faces();
+            }
             Msg::Filter(v) => {
                 self.filter = v;
-                return self.load_faces();
+                return self.filter_rooms();
             }
             Msg::Section(section) => {
                 self.clear_room();
                 self.hidden = false;
                 self.section = section;
                 self.filter.clear();
-                return self.load_faces();
+                return self.filter_rooms();
             }
             Msg::Select(id) => {
                 self.clear_room();

@@ -78,6 +78,7 @@ impl App {
             }
             Msg::Cached(s, rooms) if s == sid => {
                 self.rooms = rooms;
+                self.index_rooms();
                 if let Some(client) = self.client.clone() {
                     return Task::batch([self.sync(client), self.load_faces()]);
                 }
@@ -93,11 +94,15 @@ impl App {
                     self.busy = true;
                     return Task::perform(auth::forget(), |r| Msg::LoggedOut(r.map(|_| false)));
                 }
+                let mut faces = Task::none();
                 if state == Connection::Online {
-                    self.rooms = rooms;
+                    let (list_changed, selected_changed) = self.apply_rooms(rooms);
+                    if list_changed {
+                        faces = self.load_faces();
+                    }
                     if !self.selected.is_empty() && self.current().is_none() {
                         self.clear_room();
-                    } else if let Some(c) = self.current() {
+                    } else if selected_changed && let Some(c) = self.current() {
                         let generation = self.generation;
                         rights = Task::perform(community::rights(c.room.clone()), move |r| {
                             Msg::Rights(generation, r)
@@ -105,7 +110,7 @@ impl App {
                     }
                 }
                 if let Some(client) = self.client.clone() {
-                    return Task::batch([self.sync(client), self.load_faces(), rights]);
+                    return Task::batch([self.sync(client), faces, rights]);
                 }
             }
             Msg::Logout => {

@@ -142,3 +142,19 @@ from the same revised executable with Iced's two rendering paths.
 The default run's 95th percentiles were 17.86, 17.36 and 17.55 ms.
 Results depend on the hardware, window size and OS display pacing.
 See [the replay procedure](setup.md#redraw-measurements).
+
+### Large room lists
+
+The same 500-event replay with 1,500 sidebar entries took 118.76 ms to build
+100 views at `70c5c47` and 16.15 ms with indexed room groups and a windowed
+sidebar. This metric covers constructing the widget tree before rendering.
+The latter run measured median redraw intervals of 16.73 ms scrolling,
+16.69 ms typing and 16.64 ms hovering. The corresponding 95th percentiles
+were 17.25, 17.72 and 17.54 ms. These timings describe one local run.
+
+A jump to row 1,080 exposed a widget state mismatch while recycling mixed
+heading and room rows. The final replay passed with regular column diffing
+and room IDs guarding recycled button state. I inspected the jump, keyboard
+room switch and reply draft, the narrow layout and both themes. A loopback
+SDK test also checks that an idle sync followed by a join and a leave
+produces only the changed entries.

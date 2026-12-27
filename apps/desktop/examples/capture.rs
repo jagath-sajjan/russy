@@ -2,6 +2,9 @@
 //! loopback server. Does not open the credential store.
 mod desktop {
     include!("../src/main.rs");
+    mod navigation {
+        include!("capture/navigation.rs");
+    }
     mod timing {
         include!("capture/timing.rs");
     }
@@ -202,6 +205,7 @@ mod desktop {
                     }
                     eprintln!("{} sidebar entries", app.rooms.len());
                 }
+                app.index_rooms();
                 app.connection = state;
                 app.timeline = Some(t.clone());
                 app.selected = "!r1:example.org".into();
@@ -264,6 +268,16 @@ mod desktop {
                     "context" => {
                         app.picked = Some(lines[3].id.clone());
                         app.menu = Some(Menu::Message);
+                    }
+                    "scroll-rooms" => {
+                        navigation::exercise(&app);
+                        tasks.push(operation::scroll_to(
+                            "rooms",
+                            operation::AbsoluteOffset {
+                                x: 0.,
+                                y: design::ROW_STEP * 1080.,
+                            },
+                        ));
                     }
                     "rooms" => {
                         app.hidden = false;
@@ -339,7 +353,9 @@ mod desktop {
                     eprintln!("Room switch, selection, message menu and reply draft passed");
                     Task::batch([task, step, context, close, reply, draft])
                 }
-                Msg::Transfer(transfer::Event::Preview(..)) => app.update(msg),
+                Msg::RoomsScrolled(_) | Msg::Transfer(transfer::Event::Preview(..)) => {
+                    app.update(msg)
+                }
                 _ => Task::none(),
             },
             App::view,

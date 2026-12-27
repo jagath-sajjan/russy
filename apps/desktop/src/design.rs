@@ -28,6 +28,8 @@ pub const XL: f32 = 24.;
 pub const RADIUS: f32 = 8.;
 pub const RAIL: u32 = 68;
 pub const SIDE: u32 = 256;
+pub const ROOM_HEIGHT: f32 = 34.;
+pub const ROW_STEP: f32 = ROOM_HEIGHT + XS;
 pub const HEADER: u32 = 54;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]

@@ -1,9 +1,10 @@
+use futures_util::{StreamExt, stream};
 use matrix_sdk::{
     Client, Room, RoomState,
     config::SyncSettings,
     ruma::{api::error::ErrorKind, events::space::child::SpaceChildEventContent},
 };
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 #[derive(Clone)]
 pub struct Channel {
@@ -20,52 +21,71 @@ pub struct Channel {
     pub members: u64,
 }
 
+async fn channel(room: Room) -> Channel {
+    let id = room.room_id().to_string();
+    let name = room
+        .display_name()
+        .await
+        .map(|n| n.to_string())
+        .unwrap_or_else(|_| "Unnamed room".into());
+    let mut children = Vec::new();
+    if room.is_space()
+        && let Ok(events) = room
+            .get_state_events_static::<SpaceChildEventContent>()
+            .await
+    {
+        for raw in events {
+            if let Ok(matrix_sdk::deserialized_responses::SyncOrStrippedState::Sync(event)) =
+                raw.deserialize()
+                && event
+                    .as_original()
+                    .is_some_and(|e| !e.content.via.is_empty())
+            {
+                children.push(event.state_key().to_string());
+            }
+        }
+    }
+    Channel {
+        id,
+        name,
+        avatar: room.avatar_url().map(|u| u.to_string()),
+        direct: room.is_direct().await.unwrap_or(false),
+        space: room.is_space(),
+        invited: room.state() == RoomState::Invited,
+        children,
+        unread: room.num_unread_messages(),
+        mentions: room.num_unread_mentions(),
+        members: room.joined_members_count(),
+        room,
+    }
+}
+
+async fn project(rooms: Vec<Room>) -> Vec<Channel> {
+    // Resolve a few cached room profiles at a time. This also bounds
+    // outstanding reads of Space children from the SDK state store.
+    stream::iter(rooms).map(channel).buffered(8).collect().await
+}
+
 pub async fn rooms(client: &Client) -> Vec<Channel> {
-    let mut result = Vec::new();
-    for room in client
+    let rooms = client
         .joined_rooms()
         .into_iter()
         .chain(client.invited_rooms())
-    {
-        let id = room.room_id().to_string();
-        let name = room
-            .display_name()
-            .await
-            .map(|n| n.to_string())
-            .unwrap_or_else(|_| "Unnamed room".into());
-        let mut children = Vec::new();
-        if room.is_space()
-            && let Ok(events) = room
-                .get_state_events_static::<SpaceChildEventContent>()
-                .await
-        {
-            for raw in events {
-                if let Ok(matrix_sdk::deserialized_responses::SyncOrStrippedState::Sync(event)) =
-                    raw.deserialize()
-                    && event
-                        .as_original()
-                        .is_some_and(|e| !e.content.via.is_empty())
-                {
-                    children.push(event.state_key().to_string());
-                }
-            }
-        }
-        result.push(Channel {
-            id,
-            name,
-            avatar: room.avatar_url().map(|u| u.to_string()),
-            direct: room.is_direct().await.unwrap_or(false),
-            space: room.is_space(),
-            invited: room.state() == RoomState::Invited,
-            children,
-            unread: room.num_unread_messages(),
-            mentions: room.num_unread_mentions(),
-            members: room.joined_members_count(),
-            room,
-        });
-    }
-    result.sort_by_cached_key(|r| r.name.to_lowercase());
-    result
+        .collect();
+    let mut list = project(rooms).await;
+    list.sort_by_cached_key(|room| room.name.to_lowercase());
+    list
+}
+
+/// A full room list after login, reconnect or global account changes.
+/// Normal long polls only replace touched entries, preserving the rest.
+#[derive(Clone)]
+pub enum RoomUpdates {
+    All(Vec<Channel>),
+    Delta {
+        changed: Vec<Channel>,
+        removed: Vec<String>,
+    },
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -97,22 +117,25 @@ impl Connection {
 }
 
 /// Schedule exactly one poll at a time. The SDK keeps the sync token in its store.
-pub async fn poll(client: Client, state: Connection) -> (Connection, Vec<Channel>) {
+async fn advance(
+    client: &Client,
+    state: Connection,
+) -> Result<matrix_sdk::sync::SyncResponse, Connection> {
     if state == Connection::Expired {
-        return (state, Vec::new());
+        return Err(state);
     }
     tokio::time::sleep(state.delay()).await;
     match client
         .sync_once(SyncSettings::default().timeout(Duration::from_secs(25)))
         .await
     {
-        Ok(_) => {
+        Ok(response) => {
             // Resume persisted requests only after sync refreshes room membership
             // and encryption state. Permanently failed events still need Retry.
             if state != Connection::Online {
                 client.send_queue().set_enabled(true).await;
             }
-            (Connection::Online, rooms(&client).await)
+            Ok(response)
         }
         Err(e)
             if matches!(
@@ -120,9 +143,65 @@ pub async fn poll(client: Client, state: Connection) -> (Connection, Vec<Channel
                 Some(ErrorKind::UnknownToken(_) | ErrorKind::MissingToken)
             ) =>
         {
-            (Connection::Expired, Vec::new())
+            Err(Connection::Expired)
         }
-        Err(_) => (state.failed(), Vec::new()),
+        Err(_) => Err(state.failed()),
+    }
+}
+
+/// Return a complete snapshot for one-shot consumers.
+pub async fn poll(client: Client, state: Connection) -> (Connection, Vec<Channel>) {
+    match advance(&client, state).await {
+        Ok(_) => (Connection::Online, rooms(&client).await),
+        Err(state) => (state, Vec::new()),
+    }
+}
+
+/// Keep long polling on the worker during idle syncs. The UI only needs
+/// to wake for changed rooms or a connection transition.
+pub async fn changes(client: Client, state: Connection) -> (Connection, RoomUpdates) {
+    loop {
+        let response = match advance(&client, state).await {
+            Ok(response) => response,
+            Err(next) => {
+                return (
+                    next,
+                    RoomUpdates::Delta {
+                        changed: Vec::new(),
+                        removed: Vec::new(),
+                    },
+                );
+            }
+        };
+        if state != Connection::Online || !response.account_data.is_empty() {
+            return (Connection::Online, RoomUpdates::All(rooms(&client).await));
+        }
+        let ids: BTreeSet<_> = response
+            .rooms
+            .iter_all_room_ids()
+            .chain(response.notifications.keys())
+            .collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let mut changed = Vec::new();
+        let mut removed = Vec::new();
+        for id in ids {
+            if let Some(room) = client.get_room(id)
+                && matches!(room.state(), RoomState::Joined | RoomState::Invited)
+            {
+                changed.push(room);
+            } else {
+                removed.push(id.to_string());
+            }
+        }
+        return (
+            Connection::Online,
+            RoomUpdates::Delta {
+                changed: project(changed).await,
+                removed,
+            },
+        );
     }
 }
 
@@ -173,5 +252,37 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert!(list.iter().any(|c| c.name == "Studio" && !c.invited));
         assert!(list.iter().any(|c| c.invited));
+    }
+
+    #[tokio::test]
+    async fn incremental_sync_skips_idle_batches_and_reports_only_changes() {
+        let (server, client) = crate::fixture::logged_in().await;
+        for batch in [
+            json!({"next_batch":"idle","rooms":{}}),
+            json!({"next_batch":"changed","rooms":{
+                "join":{"!new:example.org":{"state":{"events":[
+                    {"type":"m.room.name","sender":"@me:example.org","state_key":"","event_id":"$name","origin_server_ts":1,"content":{"name":"New"}}
+                ]}}},
+                "leave":{"!gone:example.org":{"timeline":{"events":[]}}}
+            }}),
+        ] {
+            Mock::given(path_regex(".*/sync"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(batch))
+                .up_to_n_times(1)
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
+        let (state, updates) =
+            tokio::time::timeout(Duration::from_secs(10), changes(client, Connection::Online))
+                .await
+                .unwrap();
+        assert_eq!(state, Connection::Online);
+        let RoomUpdates::Delta { changed, removed } = updates else {
+            panic!("expected room delta")
+        };
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].name, "New");
+        assert_eq!(removed, ["!gone:example.org"]);
     }
 }

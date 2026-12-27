@@ -67,12 +67,12 @@ impl App {
             return Task::none();
         }
         let candidates = {
-            let mut rooms = self.filtered().filter_map(|r| r.avatar.as_ref());
+            let rooms = self.visible_rooms().filter_map(|r| r.avatar.as_ref());
             let mut spaces = self
-                .rooms
+                .navigation
+                .spaces
                 .iter()
-                .filter(|r| r.space)
-                .filter_map(|r| r.avatar.as_ref());
+                .filter_map(|(i, _)| self.rooms[*i].avatar.as_ref());
             let mut urls: Vec<_> = self
                 .account
                 .avatar
@@ -85,7 +85,7 @@ impl App {
                         .filter_map(|l| l.avatar.as_ref()),
                 )
                 .chain(spaces.by_ref().take(40))
-                .chain(rooms.by_ref().take(48))
+                .chain(rooms)
                 .cloned()
                 .collect();
             if self.people || self.panel == Panel::Members {
@@ -96,7 +96,7 @@ impl App {
                         .cloned(),
                 );
             }
-            urls.extend(rooms.chain(spaces).take(MAX).cloned());
+            urls.extend(spaces.take(MAX).cloned());
             urls
         };
         self.avatars.prioritize(candidates);

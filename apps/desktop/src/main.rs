@@ -1,6 +1,7 @@
 mod conversation;
 mod directory;
 mod event;
+mod room_list;
 mod rooms;
 mod session;
 use event::{Menu, Msg, Page, Panel};
@@ -76,6 +77,7 @@ struct App {
     connection: Connection,
     session: u64,
     rooms: Vec<Channel>,
+    navigation: room_list::Index,
     section: Section,
     filter: String,
     prefs: preferences::Preferences,
@@ -195,7 +197,7 @@ impl App {
 
     fn sync(&mut self, client: Client) -> Task<Msg> {
         let session = self.session;
-        let (task, handle) = Task::perform(sync::poll(client, self.connection), move |r| {
+        let (task, handle) = Task::perform(sync::changes(client, self.connection), move |r| {
             Msg::Synced(session, r)
         })
         .abortable();
@@ -210,7 +212,7 @@ impl App {
         })
     }
     fn current(&self) -> Option<&Channel> {
-        self.rooms.iter().find(|r| r.id == self.selected)
+        self.room_by_id(&self.selected)
     }
     fn picked(&self) -> Option<&Line> {
         self.lines
@@ -303,10 +305,10 @@ impl App {
                 self.hidden = false;
                 self.filter.clear();
                 self.people = false;
-                return operation::focus("filter");
+                return Task::batch([self.filter_rooms(), operation::focus("filter")]);
             }
             Msg::First => {
-                let target = self.filtered().next().map(Self::target);
+                let target = self.first_room().map(Self::target);
                 if let Some(target) = target {
                     return self.update(target);
                 }
@@ -418,7 +420,8 @@ impl App {
             | Msg::Synced(..)
             | Msg::Logout
             | Msg::LoggedOut(_) => return self.session_event(msg),
-            Msg::Filter(_)
+            Msg::RoomsScrolled(_)
+            | Msg::Filter(_)
             | Msg::Section(_)
             | Msg::Select(_)
             | Msg::Avatar(..)

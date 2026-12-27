@@ -12,7 +12,10 @@ access, SQLite-backed SDK clients, synchronization, encryption, timelines and
 media. Both libraries are independent of Iced.
 
 The client restores a single Matrix session and renders the cached room list
-before starting long polling. Only one sync request chain runs per session.
+before starting long polling. Only one cancellable sync request chain runs
+per session. Idle batches stay on the worker. After the first successful poll,
+the desktop receives changed rooms and removals. Reconnects and global
+account data refresh the full list, including direct-message classifications.
 After successful polls, Russy pauses for 250 ms to bound the request rate.
 Restored send queues resume after a successful sync. The SDK can then send
 queued events even when their rooms are closed.
@@ -44,6 +47,9 @@ Matrix state. See [security notes](../../SECURITY.md) before testing.
   local date labels and read-only selection buffers. The SDK subscription
   starts with a snapshot and applies ordered diffs in ready batches of up
   to 16 before projecting a new window.
+- `room_list.rs` indexes room IDs, section order and unread counts. Above
+  80 rows, the sidebar renders a window with ten rows of overscan on each
+  side. Filtering still runs over every room in the chosen section.
 - `avatars.rs` maintains a per-session queue with up to four active requests
   and 192 cached entries. `transfer.rs` limits the page to 20 inline images
   and two concurrent preview tasks. Leaving the page drops unneeded loads.

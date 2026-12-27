@@ -12,15 +12,22 @@ use iced::{
 
 pub(super) struct Button<'a> {
     inner: native::Button<'a, Msg>,
+    key: Option<&'a str>,
     msg: Option<Msg>,
 }
 pub(super) fn button<'a>(child: impl Into<View<'a>>) -> Button<'a> {
     Button {
         inner: native(child),
+        key: None,
         msg: None,
     }
 }
 impl<'a> Button<'a> {
+    // Recycled rows must never inherit a different item's pressed state.
+    pub(super) fn key(mut self, key: &'a str) -> Self {
+        self.key = Some(key);
+        self
+    }
     pub(super) fn padding(mut self, value: impl Into<Padding>) -> Self {
         self.inner = self.inner.padding(value);
         self
@@ -49,6 +56,7 @@ impl<'a> From<Button<'a>> for View<'a> {
     fn from(b: Button<'a>) -> Self {
         Element::new(Frame {
             inner: b.inner.into(),
+            key: b.key,
             msg: b.msg,
             blocked: false,
         })
@@ -57,17 +65,19 @@ impl<'a> From<Button<'a>> for View<'a> {
 pub(super) fn background<'a>(inner: impl Into<View<'a>>, blocked: bool) -> View<'a> {
     Element::new(Frame {
         inner: inner.into(),
+        key: None,
         msg: None,
         blocked,
     })
 }
 struct Frame<'a> {
     inner: View<'a>,
+    key: Option<&'a str>,
     msg: Option<Msg>,
     blocked: bool,
 }
 #[derive(Default)]
-struct Focus(bool);
+struct Focus(bool, Option<String>);
 impl Focusable for Focus {
     fn focus(&mut self) {
         self.0 = true;
@@ -84,12 +94,16 @@ impl Widget<Msg, Theme, Renderer> for Frame<'_> {
         tree::Tag::of::<Focus>()
     }
     fn state(&self) -> tree::State {
-        tree::State::new(Focus::default())
+        tree::State::new(Focus(false, self.key.map(str::to_owned)))
     }
     fn children(&self) -> Vec<Tree> {
         vec![Tree::new(&self.inner)]
     }
     fn diff(&self, tree: &mut Tree) {
+        if tree.state.downcast_ref::<Focus>().1.as_deref() != self.key {
+            tree.state = self.state();
+            tree.children.clear();
+        }
         tree.diff_children(std::slice::from_ref(&self.inner));
     }
     fn size(&self) -> Size<Length> {
