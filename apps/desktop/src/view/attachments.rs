@@ -4,6 +4,7 @@ use transfer::Event;
 impl App {
     pub(super) fn klipy_card<'a>(&'a self, id: &ItemId, link: &gifs::klipy::Link) -> View<'a> {
         let p = self.colors();
+        let thumbnail = self.images.previews.get(id);
         let active = self
             .images
             .active
@@ -13,21 +14,12 @@ impl App {
         let mut label = "Play from KLIPY";
         let mut playing = false;
         let mut available = true;
+        let thumb_ok = thumbnail.and_then(|entry| entry.as_ref()?.as_ref().ok());
+        let active_ok = active.and_then(|a| a.preview.as_ref()?.as_ref().ok());
         if let Some(a) = active {
             match &a.preview {
                 Some(Ok(preview)) => {
                     playing = a.playing && self.menu.is_none() && self.comparison.is_none();
-                    card = card.push(
-                        container(player::picture(
-                            preview,
-                            playing,
-                            iced::Shrink,
-                            iced::Shrink,
-                            RADIUS,
-                        ))
-                        .max_width(312)
-                        .max_height(212),
-                    );
                     if preview.clip.is_none() {
                         available = false;
                         label = preview.note.unwrap_or("Still preview");
@@ -37,8 +29,7 @@ impl App {
                         label = "Play GIF";
                     }
                 }
-                Some(Err(e)) => {
-                    card = card.push(text(*e).size(CAPTION).color(p.warning));
+                Some(Err(_)) => {
                     label = "Retry KLIPY";
                 }
                 None => {
@@ -46,6 +37,55 @@ impl App {
                     available = false;
                 }
             }
+        } else if thumb_ok.is_some() {
+            label = "Play GIF";
+        } else if let Some(entry) = thumbnail {
+            match entry {
+                None => {
+                    label = "Loading…";
+                    available = false;
+                }
+                Some(Err(_)) => {
+                    label = "Retry KLIPY";
+                }
+                Some(Ok(_)) => {}
+            }
+        }
+        if let Some(preview) = active_ok.or(thumb_ok) {
+            let picture = container(player::picture(
+                preview,
+                playing,
+                iced::Shrink,
+                iced::Shrink,
+                RADIUS,
+            ))
+            .max_width(312)
+            .max_height(212);
+            card = card.push(tip(
+                button(picture)
+                    .padding(0)
+                    .style(control(Kind::Quiet))
+                    .on_press_maybe(
+                        available.then_some(Msg::Transfer(Event::External(id.clone()))),
+                    ),
+                if playing {
+                    "Pause GIF"
+                } else if available {
+                    "Play GIF"
+                } else {
+                    label
+                },
+            ));
+        } else if matches!(thumbnail, Some(None)) && active.is_none() {
+            card =
+                card.push(container(text("Loading GIF…").size(LABEL).color(p.muted)).center_y(72));
+        }
+        if let Some(Err(e)) = active.and_then(|a| a.preview.as_ref()) {
+            card = card.push(text(*e).size(CAPTION).color(p.warning));
+        } else if active.is_none()
+            && let Some(Some(Err(e))) = thumbnail
+        {
+            card = card.push(text(*e).size(CAPTION).color(p.warning));
         }
         let play = button(
             row![

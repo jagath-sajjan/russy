@@ -16,9 +16,9 @@ const REQUEST_FAILED: &str = "Could not reach KLIPY. Check your connection and t
 const RATE_LIMITED: &str = "KLIPY’s request limit was reached. Try again later.";
 const INVALID: &str = "KLIPY returned an unexpected response. Try a different search.";
 const TOO_LARGE: &str = "This GIF exceeds the preview limit.";
-pub const MISSING: &str = "Set RUSSY-CROSS in your .env file to search KLIPY.";
+pub const MISSING: &str = "Set RUSSY_CROSS in your .env file to search KLIPY.";
 pub const REJECTED: &str =
-    "KLIPY declined this key. Check RUSSY-CROSS or choose another .env file.";
+    "KLIPY declined this key. Check RUSSY_CROSS or choose another .env file.";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Link(String);
@@ -31,12 +31,15 @@ impl Link {
     pub fn url(&self) -> &str {
         &self.0
     }
-    pub async fn play(&self) -> Outcome<Preview> {
-        self.preview(&client()?).await
+    pub async fn poster(&self) -> Outcome<Preview> {
+        self.fetch_preview(&client()?, false).await
     }
-    async fn preview(&self, client: &Client) -> Outcome<Preview> {
+    pub async fn play(&self) -> Outcome<Preview> {
+        self.fetch_preview(&client()?, true).await
+    }
+    async fn fetch_preview(&self, client: &Client, full: bool) -> Outcome<Preview> {
         let bytes = fetch(client, &self.0, "image/gif", IMAGE_LIMIT).await?;
-        let preview = transfer::prepare(Arc::new(bytes), true).await?;
+        let preview = transfer::prepare(Arc::new(bytes), full).await?;
         if !preview.gif {
             return Err(INVALID);
         }
@@ -70,7 +73,7 @@ impl Asset {
             .as_ref()
             .or(self.link.as_ref())
             .ok_or(INVALID)?
-            .preview(&self.client)
+            .fetch_preview(&self.client, true)
             .await
     }
     pub(super) async fn poster(&self) -> Outcome<Preview> {
@@ -137,6 +140,21 @@ async fn fetch(client: &Client, url: &str, mime: &str, limit: usize) -> Outcome<
     Ok(body)
 }
 
+fn trending_endpoint(key: &str, page: usize) -> Outcome<Url> {
+    let mut url = Url::parse(BASE).map_err(|_| INVALID)?;
+    url.path_segments_mut()
+        .map_err(|_| INVALID)?
+        .pop_if_empty()
+        .extend([key, "gifs", "trending"]);
+    url.query_pairs_mut().extend_pairs([
+        ("page", page.to_string().as_str()),
+        ("per_page", "12"),
+        ("content_filter", "high"),
+        ("format_filter", "gif,jpg"),
+    ]);
+    Ok(url)
+}
+
 fn endpoint(term: &str, key: &str, page: usize) -> Outcome<Url> {
     let term = term.trim();
     if term.is_empty() || term.chars().count() > 80 || term.chars().any(char::is_control) {
@@ -167,7 +185,11 @@ pub(super) async fn search(term: String, page: usize, path: Option<PathBuf>) -> 
     let key = tokio::task::spawn_blocking(move || config::key(path))
         .await
         .map_err(|_| MISSING)??;
-    let url = endpoint(&term, &key, page)?;
+    let url = if term.trim().is_empty() {
+        trending_endpoint(&key, page)?
+    } else {
+        endpoint(&term, &key, page)?
+    };
     let client = client()?;
     let bytes = fetch(&client, url.as_str(), "application/json", SEARCH_LIMIT).await?;
     let data: Value = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;

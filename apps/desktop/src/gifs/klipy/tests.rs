@@ -43,6 +43,17 @@ fn search_terms_stay_in_the_search_parameter() {
             .any(|(k, _)| k == "locale" || k == "customer_id")
     );
     assert!(endpoint(&"x".repeat(81), "fixture-only", 1).is_err());
+    let trending = trending_endpoint("fixture-only", 2).unwrap();
+    assert_eq!(trending.host_str(), Some("api.klipy.com"));
+    assert_eq!(trending.path(), "/api/v1/fixture-only/gifs/trending");
+    let t_pairs: Vec<_> = trending.query_pairs().collect();
+    assert!(t_pairs.iter().any(|(k, v)| k == "page" && v == "2"));
+    assert!(
+        t_pairs
+            .iter()
+            .any(|(k, v)| k == "content_filter" && v == "high")
+    );
+    assert!(!t_pairs.iter().any(|(k, _)| k == "q"));
 }
 #[tokio::test]
 async fn bounded_fetch_rejects_bad_status_or_media() {

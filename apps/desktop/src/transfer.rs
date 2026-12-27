@@ -22,6 +22,7 @@ pub enum Event {
     Preview(u64, ItemId, bool, Outcome<Preview>),
     Play(ItemId),
     External(ItemId),
+    PreviewLink(u64, ItemId, gifs::klipy::Link, Outcome<Preview>),
     LoadedLink(u64, ItemId, gifs::klipy::Link, Outcome<Preview>),
     Open(ItemId),
     Retry(ItemId),
@@ -30,6 +31,7 @@ pub enum Event {
 #[derive(Default)]
 pub struct Images {
     fetching: HashMap<ItemId, iced::task::Handle>,
+    preview_links: HashMap<ItemId, gifs::klipy::Link>,
     full: Option<iced::task::Handle>,
     pub previews: HashMap<ItemId, Option<Outcome<Preview>>>,
     pub active: Option<Active>,
@@ -51,6 +53,7 @@ impl Images {
         }
         self.previews.clear();
         self.fetching.clear();
+        self.preview_links.clear();
     }
     pub fn close(&mut self) {
         self.active = None;
@@ -105,13 +108,19 @@ impl App {
         }
         let mut tasks = Vec::new();
         let g = self.generation;
-        let Some(client) = self.client.clone() else {
-            return Task::none();
-        };
+        let client = self.client.clone();
         let active = self.lines[self.range()]
             .iter()
             .rev()
-            .filter(|l| l.media.as_ref().is_some_and(|m| m.image))
+            .filter(|l| {
+                l.media.as_ref().is_some_and(|m| m.image)
+                    || self
+                        .history
+                        .visible
+                        .get(&l.id)
+                        .and_then(|d| d.klipy.as_ref())
+                        .is_some()
+            })
             .take(THUMBS)
             .collect::<Vec<_>>();
         if self.images.active.as_ref().is_some_and(|a| {
@@ -129,9 +138,22 @@ impl App {
         }) {
             self.images.close();
         }
+        self.images.previews.retain(|id, _| {
+            active.iter().any(|l| {
+                l.id == *id
+                    && match (
+                        l.media.as_ref().is_some_and(|m| m.image),
+                        self.history.visible.get(id).and_then(|d| d.klipy.as_ref()),
+                    ) {
+                        (true, _) => true,
+                        (false, Some(link)) => self.images.preview_links.get(id) == Some(link),
+                        (false, None) => false,
+                    }
+            })
+        });
         self.images
-            .previews
-            .retain(|id, _| active.iter().any(|l| l.id == *id));
+            .preview_links
+            .retain(|id, _| self.images.previews.contains_key(id));
         self.images
             .fetching
             .retain(|id, _| self.images.previews.contains_key(id));
@@ -144,10 +166,24 @@ impl App {
                 continue;
             }
             if let Some(media) = &l.media {
+                let Some(client) = client.clone() else {
+                    continue;
+                };
                 let id = l.id.clone();
                 self.images.previews.insert(id.clone(), None);
-                let (task, handle) =
-                    load(client.clone(), media.clone(), g, id.clone(), false).abortable();
+                let (task, handle) = load(client, media.clone(), g, id.clone(), false).abortable();
+                self.images.fetching.insert(id, handle.abort_on_drop());
+                tasks.push(task);
+            } else if let Some(link) = self
+                .history
+                .visible
+                .get(&l.id)
+                .and_then(|d| d.klipy.clone())
+            {
+                let id = l.id.clone();
+                self.images.previews.insert(id.clone(), None);
+                self.images.preview_links.insert(id.clone(), link.clone());
+                let (task, handle) = load_link(link, g, id.clone()).abortable();
                 self.images.fetching.insert(id, handle.abort_on_drop());
                 tasks.push(task);
             }
@@ -289,6 +325,14 @@ impl App {
                 }
             }
             Event::External(id) => return self.external_gif(id),
+            Event::PreviewLink(n, id, link, r) if n == g => {
+                if self.images.preview_links.get(&id) == Some(&link)
+                    && self.images.fetching.remove(&id).is_some()
+                {
+                    self.images.previews.insert(id, Some(r));
+                    return self.previews();
+                }
+            }
             Event::LoadedLink(n, id, link, r) if n == g => {
                 if let Some(active) = &mut self.images.active
                     && active.id == id
@@ -395,6 +439,13 @@ pub async fn prepare(bytes: Arc<Vec<u8>>, full: bool) -> Outcome<Preview> {
     })
     .await
     .map_err(|_| "Preview unavailable.")?
+}
+
+fn load_link(link: gifs::klipy::Link, g: u64, id: ItemId) -> Task<Msg> {
+    let target = link.clone();
+    Task::perform(async move { target.poster().await }, move |r| {
+        Msg::Transfer(Event::PreviewLink(g, id.clone(), link.clone(), r))
+    })
 }
 
 fn load(client: Client, file: media::Attachment, g: u64, id: ItemId, full: bool) -> Task<Msg> {

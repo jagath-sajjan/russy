@@ -62,6 +62,8 @@ jobs:
         run: cargo test --workspace --locked
 
       - name: Build native desktop
+        env:
+          RUSSY_CROSS: ${{ secrets.RUSSY_CROSS }}
         run: cargo build --release --locked -p desktop
 
       - name: Package native desktop

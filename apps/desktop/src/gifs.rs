@@ -21,9 +21,9 @@ fn ticket() -> u64 {
 #[derive(Default, Copy, Clone, Eq, PartialEq)]
 pub enum Shelf {
     #[default]
+    Online,
     Russy,
     Mine,
-    Online,
 }
 #[derive(Clone)]
 enum Source {
@@ -134,6 +134,7 @@ pub enum Event {
 pub struct Picker {
     pub shelf: Shelf,
     pub query: String,
+    active_query: String,
     pub page: usize,
     pub version: u64,
     items: Vec<Item>,
@@ -192,8 +193,13 @@ impl Picker {
         self.page = self.page.min(self.pages().saturating_sub(1));
         self.load_page()
     }
+    pub fn active_query(&self) -> &str {
+        &self.active_query
+    }
     pub fn can_submit(&self) -> bool {
-        self.shelf == Shelf::Online && !self.busy && !self.query.trim().is_empty()
+        self.shelf == Shelf::Online
+            && !self.busy
+            && (!self.query.trim().is_empty() || self.error.is_some())
     }
 
     pub fn can_previous(&self) -> bool {
@@ -209,7 +215,8 @@ impl Picker {
             format!("{} / {}", self.page + 1, self.pages())
         }
     }
-    fn search(&mut self, batch: usize, file: Option<PathBuf>) -> Task<Msg> {
+    fn search(&mut self, term: String, batch: usize, file: Option<PathBuf>) -> Task<Msg> {
+        self.active_query = term;
         self.reverse = batch < self.batch;
         self.batch = batch;
         self.more = false;
@@ -220,7 +227,7 @@ impl Picker {
         self.items.clear();
         let version = self.version;
         let (task, handle) = Task::perform(
-            klipy::search(self.query.clone(), batch + 1, file),
+            klipy::search(self.active_query.clone(), batch + 1, file),
             move |r| Msg::Gifs(Event::Results(version, r)),
         )
         .abortable();
@@ -258,13 +265,14 @@ impl Picker {
         self.bookmarks = Some(handle.abort_on_drop());
         task
     }
-    fn switch(&mut self, shelf: Shelf) -> Task<Msg> {
+    fn switch(&mut self, shelf: Shelf, file: Option<PathBuf>) -> Task<Msg> {
         *self = Self {
             shelf,
             ..Self::default()
         };
         let task = match shelf {
-            Shelf::Russy | Shelf::Online => self.refresh(),
+            Shelf::Russy => self.refresh(),
+            Shelf::Online => self.search(String::new(), 0, file),
             Shelf::Mine => self.local(async { library::load(&library::index()?).await }),
         };
         Task::batch([operation::focus("gif-search"), task])
@@ -311,7 +319,7 @@ impl App {
         self.draft.suggestions = None;
         self.images.close();
         self.menu = Some(Menu::Gifs);
-        self.gifs.switch(Shelf::Russy)
+        self.gifs.switch(Shelf::Online, self.klipy_file.clone())
     }
     fn stage_gif(&mut self, ready: Arc<Ready>) -> Task<Msg> {
         self.menu = None;
@@ -337,27 +345,29 @@ impl App {
         let p = &mut self.gifs;
         let valid = |v, i| v == p.version && i < p.posters.len() && p.choosing.is_none();
         match event {
-            Event::Switch(shelf) => return p.switch(shelf),
+            Event::Switch(shelf) => return p.switch(shelf, self.klipy_file.clone()),
             Event::Query(q) if q != p.query => {
                 p.query = q;
-                p.page = 0;
                 if p.shelf == Shelf::Online {
-                    p.busy = false;
-                    p.searched = false;
-                    p.batch = 0;
-                    p.more = false;
+                    if p.query.trim().is_empty() && !p.active_query.is_empty() {
+                        return p.search(String::new(), 0, self.klipy_file.clone());
+                    }
+                    return Task::none();
                 }
+                p.page = 0;
                 if !p.busy {
                     return p.refresh();
                 }
             }
-            Event::Search if p.can_submit() => return p.search(0, self.klipy_file.clone()),
+            Event::Search if p.can_submit() => {
+                return p.search(p.query.trim().to_owned(), 0, self.klipy_file.clone());
+            }
             Event::PickConfig if p.shelf == Shelf::Online && !p.busy => {
                 let version = p.version;
                 return Task::perform(
                     async {
                         rfd::AsyncFileDialog::new()
-                            .set_title("Choose the .env containing RUSSY-CROSS")
+                            .set_title("Choose the .env containing RUSSY_CROSS")
                             .pick_file()
                             .await
                             .map(|file| file.path().to_owned())
@@ -367,9 +377,10 @@ impl App {
             }
             Event::Config(v, Some(file)) if v == p.version && p.shelf == Shelf::Online => {
                 self.klipy_file = Some(file);
-                p.error = None;
-                p.searched = false;
-                return operation::focus("gif-search");
+                return Task::batch([
+                    operation::focus("gif-search"),
+                    p.search(p.active_query.clone(), 0, self.klipy_file.clone()),
+                ]);
             }
             Event::Results(v, result) if v == p.version && p.shelf == Shelf::Online && p.busy => {
                 p.busy = false;
@@ -395,10 +406,10 @@ impl App {
             }
             Event::Page(by) if !p.busy && (p.can_previous() || p.can_next()) => {
                 if p.page == 0 && by < 0 && p.batch > 0 {
-                    return p.search(p.batch - 1, self.klipy_file.clone());
+                    return p.search(p.active_query.clone(), p.batch - 1, self.klipy_file.clone());
                 }
                 if p.page + 1 >= p.pages() && by > 0 && p.more {
-                    return p.search(p.batch + 1, self.klipy_file.clone());
+                    return p.search(p.active_query.clone(), p.batch + 1, self.klipy_file.clone());
                 }
                 if p.pages() == 0 {
                     return Task::none();
@@ -493,7 +504,7 @@ mod tests {
             menu: Some(Menu::Gifs),
             ..Default::default()
         };
-        drop(app.gifs.switch(Shelf::Russy));
+        drop(app.gifs.switch(Shelf::Russy, None));
         app
     }
 
@@ -519,7 +530,7 @@ mod tests {
         assert!(app.gifs.posters.is_empty() && app.gifs.query.is_empty());
         app.reset();
         app.menu = Some(Menu::Gifs);
-        drop(app.gifs.switch(Shelf::Russy));
+        drop(app.gifs.switch(Shelf::Russy, None));
         drop(app.gif_event(Event::Poster(v, 0, Err("late"))));
         assert!(app.gifs.posters[0].is_none());
         assert!(app.pending_file.is_none());
@@ -540,20 +551,27 @@ mod tests {
     }
 
     #[test]
-    fn online_search_is_explicit_and_cannot_inherit_private_terms() {
+    fn online_default_loads_trending_without_inheriting_private_terms() {
         let mut app = picker();
         drop(app.gif_event(Event::Query("personal filename".into())));
         drop(app.gif_event(Event::Switch(Shelf::Online)));
-        assert!(app.gifs.query.is_empty() && app.gifs.jobs.is_none());
-        assert!(!app.gifs.can_submit());
-        drop(app.gif_event(Event::Query("earth".into())));
-        assert!(app.gifs.can_submit() && app.gifs.jobs.is_none());
-        drop(app.gif_event(Event::Search));
+        assert!(app.gifs.query.is_empty());
+        assert!(app.gifs.active_query().is_empty());
         assert!(app.gifs.busy && app.gifs.jobs.is_some());
-        let v = app.gifs.version;
-        drop(app.gif_event(Event::Query("another".into())));
-        assert!(!app.gifs.busy && !app.gifs.searched && app.gifs.jobs.is_none());
-        drop(app.gif_event(Event::Results(v, Err("stale"))));
+        let trending = app.gifs.version;
+        drop(app.gif_event(Event::Query("earth".into())));
+        assert_eq!(app.gifs.active_query(), "");
+        assert!(app.gifs.busy && app.gifs.jobs.is_some());
+        drop(app.gif_event(Event::Results(trending, Err("missing"))));
+        assert!(!app.gifs.busy && app.gifs.can_submit());
+        drop(app.gif_event(Event::Search));
+        assert_eq!(app.gifs.active_query(), "earth");
+        assert!(app.gifs.busy && app.gifs.jobs.is_some());
+        let search_v = app.gifs.version;
+        drop(app.gif_event(Event::Query(String::new())));
+        assert_eq!(app.gifs.active_query(), "");
+        assert!(app.gifs.busy && app.gifs.jobs.is_some());
+        drop(app.gif_event(Event::Results(search_v, Err("stale"))));
         assert!(app.gifs.error.is_none() && app.gifs.visible().is_empty());
         drop(app.update(Msg::Dismiss));
         assert!(app.gifs.query.is_empty() && app.gifs.jobs.is_none());

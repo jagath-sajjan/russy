@@ -144,6 +144,21 @@ mod tests {
     }
 
     #[test]
+    fn external_gif_embeds_automatically_and_clears_on_edit() {
+        let mut app = App::default();
+        let mut line = sample(1000);
+        line.body = "https://static.klipy.com/ii/test.gif?token=example".to_owned();
+        let id = line.id.clone();
+        drop(app.update_lines(vec![line.clone()]));
+        drop(app.previews());
+        assert!(app.images.previews.contains_key(&id));
+        line.body = "edited message".into();
+        drop(app.update_lines(vec![line]));
+        drop(app.previews());
+        assert!(!app.images.previews.contains_key(&id));
+    }
+
+    #[test]
     fn group_boundaries() {
         let a = sample(0);
         let mut b = sample(299999);

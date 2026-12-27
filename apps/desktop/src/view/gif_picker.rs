@@ -45,9 +45,9 @@ impl App {
         .align_y(Center);
         let mut tabs = Row::new().spacing(XS).align_y(Center).height(HIT);
         for (shelf, name) in [
+            (Shelf::Online, "GIF"),
             (Shelf::Russy, "Russy"),
             (Shelf::Mine, "My GIFs"),
-            (Shelf::Online, "KLIPY"),
         ] {
             let selected = picker.shelf == shelf;
             tabs = tabs.push(if selected {
@@ -89,7 +89,7 @@ impl App {
         let search = text_input(
             match picker.shelf {
                 Shelf::Mine => "Find by filename",
-                Shelf::Online => "Search KLIPY",
+                Shelf::Online => "Search GIFs",
                 Shelf::Russy => "Find a reaction",
             },
             &picker.query,
@@ -118,7 +118,7 @@ impl App {
                 .padding(0)
                 .style(control(Kind::Primary))
                 .on_press_maybe(submit),
-                "Search KLIPY · Enter",
+                "Search GIFs · Enter",
             ));
         }
         let mut body = column![header].spacing(gap);
@@ -136,22 +136,13 @@ impl App {
             }
         }
         let mut grid = Column::new().spacing(gap);
-        if online && !picker.searched {
-            let info = column![
-                row![glyph(Icon::Search,p.accent,ICON),text("KLIPY").font(BOLD).size(LABEL)]
-                    .align_y(Center).spacing(SM),
-                text("Press Enter to search. KLIPY receives your query and IP address. Matrix account and chat details stay private.").size(CAPTION).color(p.secondary),
-                text("You’ll preview the GIF before sharing its original link.").size(CAPTION).color(p.secondary),
-            ].spacing(SM);
-            grid = grid.push(
-                container(info)
-                    .padding(SM)
-                    .width(Fill)
-                    .center_y(2 * (tile_height + caption_height)),
-            );
-        } else if picker.busy || picker.visible().is_empty() {
+        if picker.busy || picker.visible().is_empty() {
             let label = if online && picker.busy {
-                "Searching KLIPY…"
+                if picker.active_query().is_empty() {
+                    "Loading GIFs…"
+                } else {
+                    "Searching GIFs…"
+                }
             } else if online && picker.error.is_some() {
                 "You can retry or use your local GIFs."
             } else if online {
@@ -184,10 +175,8 @@ impl App {
             "Preparing your GIF…"
         } else if picker.copied {
             "Source link copied."
-        } else if online && compact {
-            "Powered by KLIPY"
         } else if online {
-            "Powered by KLIPY · Sends a link"
+            "Powered by KLIPY"
         } else if local && compact {
             "Local shortcuts"
         } else if local {

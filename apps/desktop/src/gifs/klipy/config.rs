@@ -3,8 +3,9 @@
 use super::{MISSING, Outcome, PathBuf};
 use directories::ProjectDirs;
 use std::{env, fs::File, io::Read, path::Path};
-const NAME: &str = "RUSSY-CROSS";
+const NAMES: [&str; 2] = ["RUSSY_CROSS", "RUSSY-CROSS"];
 const MAX: u64 = 256 * 1024;
+include!(concat!(std::env!("OUT_DIR"), "/klipy_key.rs"));
 fn validate(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let value = if trimmed.starts_with(['"', '\'']) {
@@ -29,13 +30,15 @@ fn read(path: &Path) -> Option<String> {
     if text.len() as u64 > MAX {
         return None;
     }
-    text.lines().find_map(|line| {
-        let line = line.trim_start_matches('\u{feff}').trim();
-        let (k, v) = line
-            .strip_prefix("export ")
-            .unwrap_or(line)
-            .split_once('=')?;
-        if k.trim() == NAME { validate(v) } else { None }
+    NAMES.iter().find_map(|&name| {
+        text.lines().find_map(|line| {
+            let line = line.trim_start_matches('\u{feff}').trim();
+            let (k, v) = line
+                .strip_prefix("export ")
+                .unwrap_or(line)
+                .split_once('=')?;
+            if k.trim() == name { validate(v) } else { None }
+        })
     })
 }
 
@@ -43,8 +46,9 @@ pub(super) fn key(selected: Option<PathBuf>) -> Outcome<String> {
     if let Some(path) = selected {
         return read(&path).ok_or(MISSING);
     }
-    if let Ok(value) = env::var(NAME)
-        && let Some(key) = validate(&value)
+    if let Some(key) = NAMES
+        .iter()
+        .find_map(|name| env::var(name).ok().and_then(|v| validate(&v)))
     {
         return Ok(key);
     }
@@ -75,7 +79,11 @@ pub(super) fn key(selected: Option<PathBuf>) -> Outcome<String> {
             paths.push(root.join(".env"));
         }
     }
-    paths.iter().find_map(|path| read(path)).ok_or(MISSING)
+    paths
+        .iter()
+        .find_map(|path| read(path))
+        .or_else(|| EMBEDDED.map(str::to_owned))
+        .ok_or(MISSING)
 }
 #[test]
 fn parses_only_the_named_assignment_and_rejects_missing_values() {
@@ -83,10 +91,16 @@ fn parses_only_the_named_assignment_and_rejects_missing_values() {
     let path = dir.path().join(".env");
     std::fs::write(
         &path,
+        "OTHER=test-only\n export RUSSY-CROSS = 'legacy-only' # note\nRUSSY_CROSS=primary-only\n",
+    )
+    .unwrap();
+    assert_eq!(read(&path).as_deref(), Some("primary-only"));
+    std::fs::write(
+        &path,
         "OTHER=test-only\n export RUSSY-CROSS = 'fixture-only' # note\n",
     )
     .unwrap();
     assert_eq!(read(&path).as_deref(), Some("fixture-only"));
-    std::fs::write(&path, "RUSSY-CROSS=\nOTHER=unrelated\n").unwrap();
+    std::fs::write(&path, "RUSSY_CROSS=\nRUSSY-CROSS=\nOTHER=unrelated\n").unwrap();
     assert!(read(&path).is_none());
 }
