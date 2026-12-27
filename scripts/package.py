@@ -24,8 +24,16 @@ if not exe.is_file():
 
 with tempfile.TemporaryDirectory(dir=target) as temp:
     stage = Path(temp)
-    for doc in ["LICENSE", "README.md", "SECURITY.md", "CHANGELOG.md"]:
+    for doc in ["LICENSE", "README.md", "SECURITY.md", "CHANGELOG.md", "ROADMAP.md", "CONTRIBUTING.md"]:
         shutil.copy(root / doc, stage)
+    for section, suffix in [
+        ("architecture", "md"), ("development", "md"), ("screenshots", "png")
+    ]:
+        folder = Path("docs") / section
+        (stage / folder).mkdir(parents=True, exist_ok=True)
+        for doc in (root / folder).glob(f"*.{suffix}"):
+            shutil.copy(doc, stage / folder)
+    shutil.copytree(root / "docs" / "licenses", stage / "docs" / "licenses")
     shutil.copytree(root / "docs" / "licenses", stage / "licenses")
     if sys.platform == "darwin":
         app = stage / "Russy.app"

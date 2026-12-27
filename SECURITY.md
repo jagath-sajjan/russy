@@ -37,10 +37,10 @@ Reports should include:
 
 ## Supported Versions
 
-No production releases are currently available.
-
-Security support policies will be established
-before the first stable release.
+Include the exact version from **Settings → About Russy**, your operating
+system and the installation source in private reports. Version 1.0.0 has
+no automatic updater. Check [GitHub Releases](https://github.com/jagath-sajjan/russy/releases)
+for newer builds and review the release notes before upgrading.
 
 ## Desktop sessions
 

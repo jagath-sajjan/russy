@@ -97,3 +97,16 @@ media previews, device comparison, member profiles and local preferences.
 The native capture example runs against an ephemeral account. The
 [review](desktop-review.md) records screenshots, sample timings, checks
 and remaining platform and two-client acceptance work.
+
+## 2026-12-27 • Desktop 1.0
+
+Added a GPU renderer with software fallback, incremental Matrix room updates,
+bounded sidebar rendering, Unicode reactions, GIF playback and a shared
+launcher icon. The [desktop review](desktop-review.md) includes timings
+and native macOS captures. The hover replay checks controls and the emoji
+grid with a stationary pointer and a click.
+
+Added the private GIF library and opt-in KLIPY search. The search key is
+read at runtime. The Matrix message carries the provider's original link.
+Local files still use the SDK attachment flow. The [roadmap](../../ROADMAP.md)
+distinguishes native CI, local verification and work requiring real accounts.

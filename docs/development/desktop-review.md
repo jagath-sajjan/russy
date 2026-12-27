@@ -214,3 +214,7 @@ A live test of the explicit search returned twelve playable URLs for
 the privacy notice were checked separately at small window sizes. Tests
 also check host restrictions, size limits, result order, query encoding,
 late responses and keeping the original URL through preview selection.
+
+| Original local GIFs | Hover without covering a choice |
+| --- | --- |
+| ![Offline reactions](../screenshots/gifs.png) | ![Hint outside emoji grid](../screenshots/emoji-hover.png) |

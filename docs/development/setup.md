@@ -38,17 +38,12 @@
 
 ## Supported Platforms
 
-Target platforms:
+CI builds and packages Russy on Linux, macOS and Windows. Native
+window captures in this repository were taken on macOS. The manual
+checklist covers account, input and device behavior that a build runner
+cannot establish.
 
-- Linux
-- macOS
-- Windows
-
-Platform support remains experimental until
-validated through continuous integration and
-release testing.
-
-## Alpha environment
+## Desktop environment
 
 Use Rust stable 1.96 or newer and a platform C/C++ toolchain with CMake.
 On macOS install Xcode Command Line Tools. On Windows use MSVC Build Tools.

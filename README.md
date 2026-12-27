@@ -4,12 +4,20 @@ Russy is a native desktop Matrix client for community chat, built with Rust
 2024, Iced, Tokio and the official Matrix Rust SDK. Bring your own homeserver.
 There is no Russy account, backend or mandatory telemetry.
 
-**0.1.0-alpha.1** is experimental. Use a test account. Russy has not been
-security audited. No public release has been published by this build process.
+**Russy 1.0.0** is the first desktop release. Use a test account while
+real-world interoperability checks are ongoing. Russy has not undergone
+an independent security audit.
+
+[Download version 1.0.0](https://github.com/jagath-sajjan/russy/releases/tag/v1.0.0) ·
+[See the changes](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+
+![Russy conversations, communities and member profiles](docs/screenshots/conversation.png)
 
 ## Install
 
-Build locally with a recent stable Rust toolchain. See the
+Get the archive for your OS and processor from the release page. Check
+its SHA-256 digest against the published `SHA256SUMS` before extracting.
+For a local build, use a recent stable Rust toolchain. See the
 [platform prerequisites](docs/development/setup.md) and [security notes](SECURITY.md).
 
     cargo run --locked -p desktop
@@ -17,18 +25,17 @@ Build locally with a recent stable Rust toolchain. See the
     python3 scripts/package.py
 
 Packaging needs Python 3.11 or newer. The archive appears in target/dist.
-GitHub Actions also builds archives on native runners. Download the artifact
-for your OS and architecture from a successful run and extract the outer
-artifact zip first. Only use builds from a trusted checkout or workflow.
+When downloading CI artifacts directly from a workflow, extract the outer
+artifact zip first. Release downloads already contain the native archive.
 
-- **macOS** — Extract the inner zip, move Russy.app to Applications and launch
+- **macOS** — Extract the release zip, move Russy.app to Applications and launch
   it. Local signing is ad hoc. Distributed builds are not notarized. Build
   from source if macOS blocks the downloaded bundle.
 - **Linux** — Extract the tarball to a new folder. Run ./bin/russy or install
   bin/russy under ~/.local/bin. Copy both share/applications and share/icons
   to their matching directories under ~/.local/share to install the launcher
   and its icon. Include ~/.local/bin on PATH.
-- **Windows** — Extract the inner zip and run Russy.exe. The executable has no
+- **Windows** — Extract the release zip and run Russy.exe. The executable has no
   publisher signature. You can build with Cargo using the MSVC toolchain.
 
 ## Chat
@@ -90,7 +97,8 @@ If you move a GIF, add it again. Files can be up to 20 MiB.
 Use **Play GIF** in the attachment row to play it in place or select the
 image to open the viewer. Only one chat animation plays at a time.
 **Accessibility → Reduce motion** disables hover playback and starts
-the viewer and staged preview paused. **Privacy and security** controls automatic image previews.
+the viewer and staged preview paused. **Privacy and security** controls
+automatic image previews.
 Oversized animations can still be saved with **Save as**.
 
 ### Online GIF search
@@ -132,7 +140,7 @@ Use Command on macOS and Ctrl on Windows and Linux.
 
 - The desktop supports password and Matrix SSO where advertised. OAuth-only
   login, QR and incoming verification requests, calls, advanced role editing
-  and multiple active accounts remain outside this alpha. Russy can initiate
+  and multiple active accounts remain outside version 1.0. Russy can initiate
   a short authentication string (SAS) comparison with another known device
   on your account. Some servers require another client for remote sign-out.
 - Only joined or invited Space children appear. The conversation projects

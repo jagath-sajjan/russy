@@ -23,7 +23,7 @@ Transient errors preserve the last room list and delay retries up to 64 seconds.
 Unknown tokens stop the loop. The SDK manages event identity, local echoes,
 send queue storage and encrypted-room processing. Each active timeline update
 projects up to 500 messages. The desktop lays out at most 60 at a time.
-History beyond this window and full-text indexing are outside this alpha.
+History beyond this window and full-text indexing are outside version 1.0.
 
 No Russy service is involved. Room membership, invitations and Space links are
 Matrix state. See [security notes](../../SECURITY.md) before testing.
