@@ -13,6 +13,7 @@ pub struct History {
 pub struct Display {
     pub content: OnceCell<text_editor::Content>,
     pub body: String,
+    pub klipy: Option<gifs::klipy::Link>,
     pub date: String,
     pub time: String,
     pub full: String,
@@ -31,6 +32,7 @@ impl Display {
         Self {
             content: OnceCell::new(),
             body: line.body.clone(),
+            klipy: gifs::klipy::Link::parse(&line.body),
             timestamp: line.time,
             date: format("%A, %B %-d, %Y"),
             time: format("%H:%M"),
@@ -122,6 +124,25 @@ mod tests {
             media: None,
         }
     }
+    #[test]
+    fn external_gif_is_click_to_play_and_stops_on_edit() {
+        let mut app = App::default();
+        app.prefs.no_images = true;
+        let mut line = sample(1000);
+        line.body = "https://static.klipy.com/ii/test.gif?token=example".to_owned();
+        let id = line.id.clone();
+        drop(app.update_lines(vec![line.clone()]));
+        drop(app.previews());
+        assert!(app.images.active.is_none());
+        drop(app.transfer(transfer::Event::External(id.clone())));
+        drop(app.previews());
+        assert_eq!(app.images.active.as_ref().unwrap().id, id);
+        line.body = "edited message".into();
+        drop(app.update_lines(vec![line]));
+        drop(app.previews());
+        assert!(app.images.active.is_none());
+    }
+
     #[test]
     fn group_boundaries() {
         let a = sample(0);

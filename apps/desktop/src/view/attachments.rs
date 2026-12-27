@@ -2,6 +2,84 @@ use super::*;
 use iced::widget::{column, progress_bar};
 use transfer::Event;
 impl App {
+    pub(super) fn klipy_card<'a>(&'a self, id: &ItemId, link: &gifs::klipy::Link) -> View<'a> {
+        let p = self.colors();
+        let active = self
+            .images
+            .active
+            .as_ref()
+            .filter(|a| a.id == *id && a.link.as_ref() == Some(link));
+        let mut card = column![].spacing(XS);
+        let mut label = "Play from KLIPY";
+        let mut playing = false;
+        let mut available = true;
+        if let Some(a) = active {
+            match &a.preview {
+                Some(Ok(preview)) => {
+                    playing = a.playing && self.menu.is_none() && self.comparison.is_none();
+                    card = card.push(
+                        container(player::picture(
+                            preview,
+                            playing,
+                            iced::Shrink,
+                            iced::Shrink,
+                            RADIUS,
+                        ))
+                        .max_width(312)
+                        .max_height(212),
+                    );
+                    if preview.clip.is_none() {
+                        available = false;
+                        label = preview.note.unwrap_or("Still preview");
+                    } else if playing {
+                        label = "Pause GIF";
+                    } else {
+                        label = "Play GIF";
+                    }
+                }
+                Some(Err(e)) => {
+                    card = card.push(text(*e).size(CAPTION).color(p.warning));
+                    label = "Retry KLIPY";
+                }
+                None => {
+                    label = "Loading…";
+                    available = false;
+                }
+            }
+        }
+        let play = button(
+            row![
+                glyph(
+                    if playing { Icon::Pause } else { Icon::Play },
+                    p.accent,
+                    ICON
+                ),
+                text(label).size(LABEL)
+            ]
+            .align_y(Center)
+            .spacing(XS),
+        )
+        .style(control(Kind::Soft))
+        .padding(SM)
+        .on_press_maybe(available.then_some(Msg::Transfer(Event::External(id.clone()))));
+        card.push(
+            row![
+                tip(
+                    play,
+                    "Loads directly from KLIPY, which receives your IP address"
+                ),
+                action(
+                    Icon::Link,
+                    "Copy KLIPY GIF link",
+                    Msg::Copy(link.url().to_owned()),
+                    p
+                )
+            ]
+            .spacing(SM)
+            .align_y(Center),
+        )
+        .into()
+    }
     pub(super) fn attachment<'a>(
         &'a self,
         l: &'a Line,
@@ -238,9 +316,12 @@ impl App {
             }
             return row.into();
         }
+        let online = matches!(file.data, transfer::Data::Link(_));
         let filename = file.filename();
         let name = short(&filename, if self.narrow() { 16 } else { 38 });
         let status = match file.progress {
+            Some(_) if online => "Sending…".into(),
+            None if online && !self.narrow() => "Send this KLIPY link separately".into(),
             Some(percent) if self.narrow() => format!("{percent}%"),
             Some(percent) => format!("Uploading {name} · {percent}%"),
             None if self.narrow() => short(&name, 10),
@@ -273,6 +354,9 @@ impl App {
             };
         }
         line = line.push(container(tip(text(status).size(LABEL), filename)).width(Fill));
+        if online && file.progress.is_some() {
+            return line.into();
+        }
         if let Some(progress) = file.progress {
             line = line.push(
                 progress_bar(0.0..=100., progress as f32)
@@ -284,6 +368,8 @@ impl App {
                 line = line.push(minor(
                     if file.error.is_some() {
                         "Retry"
+                    } else if online {
+                        "Send link"
                     } else {
                         "Upload"
                     },

@@ -206,3 +206,11 @@ control as an exclusion zone and flips at window edges. Emoji names are
 positioned outside the five rows of choices. Moving, pressing a button,
 typing, scrolling and changing window focus dismiss the label. The native
 replay exercised the rail, top-right menu, composer and emoji selection.
+
+### KLIPY
+
+A live test of the explicit search returned twelve playable URLs for
+“aurora”. A native capture displayed six results. The key prompt and
+the privacy notice were checked separately at small window sizes. Tests
+also check host restrictions, size limits, result order, query encoding,
+late responses and keeping the original URL through preview selection.

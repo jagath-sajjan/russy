@@ -216,6 +216,8 @@ impl App {
         }
         if l.locked {
             detail = detail.push(self.locked(l));
+        } else if let Some(link) = &d.klipy {
+            detail = detail.push(self.klipy_card(&l.id, link));
         } else if let Some(file) = &l.media {
             if l.body != file.filename {
                 detail = detail.push(selectable::body(d, &l.id, interactive));

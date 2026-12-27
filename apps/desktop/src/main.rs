@@ -83,6 +83,7 @@ struct App {
     navigation: room_list::Index,
     emoji: emoji::Picker,
     gifs: gifs::Picker,
+    klipy_file: Option<std::path::PathBuf>,
     section: Section,
     filter: String,
     prefs: preferences::Preferences,

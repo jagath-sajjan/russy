@@ -93,6 +93,20 @@ image to open the viewer. Only one chat animation plays at a time.
 the viewer and staged preview paused. **Privacy and security** controls automatic image previews.
 Oversized animations can still be saved with **Save as**.
 
+### Online GIF search
+
+**GIF → KLIPY** is optional. Type a query and press Enter. KLIPY receives
+the search and your IP address. Choose a result to preview it and **Send link**
+to share the original URL in the room. A recipient can click **Play from KLIPY**
+to contact the provider and play it inline. Other Matrix clients receive a
+regular link. Local GIFs and encrypted Matrix attachments work independently.
+
+To configure [KLIPY](https://docs.klipy.com/gifs-api/gif-items-api), set
+`RUSSY-CROSS` at runtime or put `RUSSY-CROSS=your-key` in a private `.env`
+file. A source checkout reads the repository root. Packaged builds can read
+the file next to Russy.app or the executable. If a key is missing, choose
+a file from the picker for this session. The release contains no key.
+
 ### Keyboard
 
 Use Command on macOS and Ctrl on Windows and Linux.

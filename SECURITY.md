@@ -81,3 +81,12 @@ Only confirm files you intend to share. Matrix media requests use SDK
 authentication and decryption. Downloads buffer in memory and save decrypted
 bytes to a new path. Russy never launches a download. Treat saved files as
 sensitive and avoid opening untrusted attachments.
+
+## Optional GIF search
+
+Russy only reads the RUSSY-CROSS setting from the selected environment
+file. Keep this file private. Search sends your query to KLIPY. Previews
+and playback contact its media host directly, exposing the requesting IP
+address. Matrix credentials and room details are never sent to KLIPY.
+The shared URL identifies public content even in an encrypted room.
+Local GIF shortcuts persist across logins as file paths in the OS profile.

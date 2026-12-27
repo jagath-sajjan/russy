@@ -195,3 +195,10 @@ requires all three packages, a matching workspace version and a matching
 first changelog section. It checks the archive contents, writes SHA256SUMS
 and creates a GitHub Release for the existing tag. Only the publish job
 has write access. Service keys and local .env files stay out of archives.
+
+The native scenes `online` and `online-missing` are offline. With an
+authorized KLIPY key, use `SCENE=klipy-live` to check a fixed search.
+An optional test checks the original link, poster and animation without
+posting to any room.
+
+    cargo test -p desktop --locked live_klipy -- --ignored

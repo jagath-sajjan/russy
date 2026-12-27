@@ -65,6 +65,12 @@ Matrix state. See [security notes](../../SECURITY.md) before testing.
   saves the local file paths to `gif-bookmarks.json` in Russy's platform
   data directory with an atomic replacement. The SDK only receives the
   chosen file name and bytes after explicit upload.
+- `gifs/klipy.rs` requests online results only after explicit submission.
+  It preserves provider order, fetches up to six stills on a page and
+  uses a smaller rendition for the active hover preview. The original
+  URL travels through the Matrix text queue. A recipient must explicitly
+  request playback. Only HTTPS media on `static.klipy.com` is eligible,
+  with redirects disabled and bounded responses. KLIPY has no disk cache.
 - `animation.rs` checks GIF frame metadata before decoding, with limits of
   200 frames, 4,194,304 pixels per frame, 96 million source pixels in total
   and 24 MiB of retained frame data per active animation. Oversized loops

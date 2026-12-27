@@ -1,4 +1,4 @@
-//! Media stays inside the SDK's authenticated path. Only decoded, downscaled
+//! Matrix attachments stay inside the SDK’s authenticated path. Only decoded, downscaled
 //! handles cross into Iced. At most two image requests are in flight per room.
 use super::*;
 use animation::Preview;
@@ -21,6 +21,8 @@ pub enum Event {
     Complete(u64, Outcome<()>),
     Preview(u64, ItemId, bool, Outcome<Preview>),
     Play(ItemId),
+    External(ItemId),
+    LoadedLink(u64, ItemId, gifs::klipy::Link, Outcome<Preview>),
     Open(ItemId),
     Retry(ItemId),
     Close,
@@ -37,6 +39,7 @@ pub struct Active {
     pub preview: Option<Outcome<Preview>>,
     pub playing: bool,
     viewer: bool,
+    pub link: Option<gifs::klipy::Link>,
 }
 impl Images {
     pub fn viewer(&self) -> Option<&Active> {
@@ -54,9 +57,14 @@ impl Images {
         self.full = None;
     }
 }
+#[derive(Clone)]
+pub enum Data {
+    File(Upload),
+    Link(gifs::klipy::Link),
+}
 pub struct Pending {
     pub room: String,
-    pub data: Upload,
+    pub data: Data,
     pub preview: Option<Preview>,
     pub playing: bool,
     pub progress: Option<u8>,
@@ -65,20 +73,34 @@ pub struct Pending {
 impl Pending {
     pub fn filename(&self) -> String {
         match &self.data {
-            Upload::Path(p) => p
+            Data::File(Upload::Path(p)) => p
                 .file_name()
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned(),
-            Upload::Png(_) => "Clipboard.png".into(),
-            Upload::Gif { filename, .. } => filename.clone(),
+            Data::File(Upload::Png(_)) => "Clipboard.png".into(),
+            Data::File(Upload::Gif { filename, .. }) => filename.clone(),
+            Data::Link(_) => "KLIPY GIF".into(),
         }
     }
 }
 impl App {
     pub(super) fn previews(&mut self) -> Task<Msg> {
         if self.prefs.no_images {
-            self.images.clear_previews();
+            // Explicitly started external links are independent of automatic
+            // Matrix previews. Keep only the same visible, unedited URL.
+            let explicit = self.images.active.as_ref().is_some_and(|a| {
+                a.link.as_ref().is_some_and(|link| {
+                    self.history
+                        .visible
+                        .get(&a.id)
+                        .and_then(|d| d.klipy.as_ref())
+                        == Some(link)
+                })
+            });
+            if !explicit {
+                self.images.clear_previews();
+            }
             return Task::none();
         }
         let mut tasks = Vec::new();
@@ -92,12 +114,19 @@ impl App {
             .filter(|l| l.media.as_ref().is_some_and(|m| m.image))
             .take(THUMBS)
             .collect::<Vec<_>>();
-        if self
-            .images
-            .active
-            .as_ref()
-            .is_some_and(|a| !a.viewer && !active.iter().any(|l| l.id == a.id))
-        {
+        if self.images.active.as_ref().is_some_and(|a| {
+            !a.viewer
+                && match &a.link {
+                    Some(link) => {
+                        self.history
+                            .visible
+                            .get(&a.id)
+                            .and_then(|d| d.klipy.as_ref())
+                            != Some(link)
+                    }
+                    None => !active.iter().any(|l| l.id == a.id),
+                }
+        }) {
             self.images.close();
         }
         self.images
@@ -143,7 +172,7 @@ impl App {
                 } else {
                     self.pending_file = Some(Pending {
                         room: self.selected.clone(),
-                        data,
+                        data: Data::File(data),
                         preview: None,
                         playing: false,
                         progress: None,
@@ -197,7 +226,14 @@ impl App {
                 {
                     f.progress = Some(0);
                     f.error = None;
-                    let data = f.data.clone();
+                    let data = match f.data.clone() {
+                        Data::File(file) => file,
+                        Data::Link(link) => {
+                            return Task::perform(chat::send(t, link.url().to_owned()), move |r| {
+                                Msg::Transfer(Event::Complete(sid, r))
+                            });
+                        }
+                    };
                     return Task::run(
                         iced::stream::channel(8, async move |mut out| {
                             let mut previous = 0;
@@ -227,8 +263,16 @@ impl App {
                         f.error = Some(e);
                     }
                 } else {
+                    self.notice = if self
+                        .pending_file
+                        .as_ref()
+                        .is_some_and(|f| matches!(f.data, Data::Link(_)))
+                    {
+                        "GIF link queued."
+                    } else {
+                        "Attachment sent."
+                    };
                     self.pending_file = None;
-                    self.notice = "Attachment sent.";
                 }
             }
             Event::Preview(n, id, full, r) if n == g => {
@@ -244,6 +288,16 @@ impl App {
                     return self.previews();
                 }
             }
+            Event::External(id) => return self.external_gif(id),
+            Event::LoadedLink(n, id, link, r) if n == g => {
+                if let Some(active) = &mut self.images.active
+                    && active.id == id
+                    && active.link.as_ref() == Some(&link)
+                {
+                    active.preview = Some(r);
+                    self.images.full = None;
+                }
+            }
             Event::Open(id) => return self.open_media(id, true),
             Event::Play(id) => return self.open_media(id, false),
             Event::Retry(id) => {
@@ -254,6 +308,38 @@ impl App {
             _ => {}
         }
         Task::none()
+    }
+
+    fn external_gif(&mut self, id: ItemId) -> Task<Msg> {
+        let Some(link) = self.history.visible.get(&id).and_then(|d| d.klipy.clone()) else {
+            return Task::none();
+        };
+        if let Some(file) = &mut self.pending_file {
+            file.playing = false;
+        }
+        if let Some(active) = &mut self.images.active
+            && active.id == id
+            && active.link.as_ref() == Some(&link)
+            && !matches!(active.preview, Some(Err(_)))
+        {
+            active.playing = !active.playing;
+            return Task::none();
+        }
+        self.images.active = Some(Active {
+            id: id.clone(),
+            link: Some(link.clone()),
+            preview: None,
+            playing: true,
+            viewer: false,
+        });
+        let g = self.generation;
+        let target = link.clone();
+        let (task, handle) = Task::perform(async move { target.play().await }, move |r| {
+            Msg::Transfer(Event::LoadedLink(g, id.clone(), link.clone(), r))
+        })
+        .abortable();
+        self.images.full = Some(handle.abort_on_drop());
+        task
     }
 
     fn open_media(&mut self, id: ItemId, viewer: bool) -> Task<Msg> {
@@ -289,6 +375,7 @@ impl App {
             preview: None,
             playing: !viewer || !self.prefs.reduce_motion,
             viewer,
+            link: None,
         });
         let (task, handle) = load(client, file, self.generation, id, true).abortable();
         self.images.full = Some(handle.abort_on_drop());
@@ -376,7 +463,7 @@ fn failed_upload_stays_bound_to_the_original_room() {
         selected: "first".into(),
         pending_file: Some(Pending {
             room: "first".into(),
-            data: Upload::Path("test.png".into()),
+            data: Data::File(Upload::Path("test.png".into())),
             preview: None,
             playing: false,
             progress: Some(40),

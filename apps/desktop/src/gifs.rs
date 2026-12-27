@@ -7,6 +7,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
+pub mod klipy;
 mod library;
 mod pack;
 
@@ -22,11 +23,13 @@ pub enum Shelf {
     #[default]
     Russy,
     Mine,
+    Online,
 }
 #[derive(Clone)]
 enum Source {
     Pack(&'static [u8]),
     Local(PathBuf),
+    Online(Arc<klipy::Asset>),
 }
 #[derive(Clone)]
 pub struct Item {
@@ -34,14 +37,27 @@ pub struct Item {
     source: Source,
 }
 impl Item {
+    pub fn link(&self) -> Option<&klipy::Link> {
+        match &self.source {
+            Source::Online(asset) => asset.link.as_ref(),
+            _ => None,
+        }
+    }
     async fn read(&self) -> Outcome<Arc<Vec<u8>>> {
         match &self.source {
             Source::Pack(bytes) => Ok(Arc::new(bytes.to_vec())),
             Source::Local(path) => library::read(path.clone()).await,
+            Source::Online(_) => Err("Use the original KLIPY link."),
         }
     }
 
     async fn poster(self) -> Outcome<Poster> {
+        if let Source::Online(asset) = &self.source {
+            return Ok(Poster {
+                preview: asset.poster().await?,
+                original: None,
+            });
+        }
         let bytes = self.read().await?;
         let preview = transfer::prepare(bytes.clone(), false).await?;
         // Don't keep six large personal files resident. The final preview
@@ -51,6 +67,17 @@ impl Item {
     }
 
     async fn prepare(self, cached: Option<Arc<Vec<u8>>>) -> Outcome<Arc<Ready>> {
+        if let Source::Online(asset) = self.source {
+            let link = asset
+                .link
+                .as_ref()
+                .ok_or("No playable version of this GIF is available.")?;
+            let preview = asset.animated().await?;
+            return Ok(Arc::new(Ready {
+                data: transfer::Data::Link(link.clone()),
+                preview,
+            }));
+        }
         let bytes = match cached {
             Some(bytes) => bytes,
             None => self.read().await?,
@@ -66,8 +93,10 @@ impl Item {
             name = "Reaction".into();
         }
         Ok(Arc::new(Ready {
-            filename: format!("{name}.gif"),
-            bytes,
+            data: transfer::Data::File(media::Upload::Gif {
+                filename: format!("{name}.gif"),
+                bytes,
+            }),
             preview,
         }))
     }
@@ -79,14 +108,18 @@ pub struct Poster {
     original: Option<Arc<Vec<u8>>>,
 }
 pub struct Ready {
-    filename: String,
-    bytes: Arc<Vec<u8>>,
+    data: transfer::Data,
     pub preview: Preview,
 }
 #[derive(Clone)]
 pub enum Event {
     Switch(Shelf),
     Query(String),
+    Search,
+    Results(u64, Outcome<klipy::Results>),
+    PickConfig,
+    Config(u64, Option<PathBuf>),
+    CopySource(u64, usize),
     Page(isize),
     Add,
     Remove(u64, usize),
@@ -108,6 +141,11 @@ pub struct Picker {
     pub posters: Vec<Option<Outcome<Poster>>>,
     pub error: Option<&'static str>,
     pub busy: bool,
+    pub searched: bool,
+    batch: usize,
+    more: bool,
+    reverse: bool,
+    pub copied: bool,
     pub ready: Option<(usize, Arc<Ready>)>,
     pub choosing: Option<usize>,
     hovering: Option<usize>,
@@ -125,6 +163,7 @@ impl Picker {
     }
     fn invalidate(&mut self) {
         self.version = ticket();
+        self.copied = false;
         self.jobs = None;
         self.preview = None;
         self.ready = None;
@@ -137,6 +176,7 @@ impl Picker {
         let query = self.query.trim().to_lowercase();
         self.items = match self.shelf {
             Shelf::Russy => pack::results(&query),
+            Shelf::Online => Vec::new(),
             Shelf::Mine => self
                 .paths
                 .iter()
@@ -152,6 +192,42 @@ impl Picker {
         self.page = self.page.min(self.pages().saturating_sub(1));
         self.load_page()
     }
+    pub fn can_submit(&self) -> bool {
+        self.shelf == Shelf::Online && !self.busy && !self.query.trim().is_empty()
+    }
+
+    pub fn can_previous(&self) -> bool {
+        self.page > 0 || self.batch > 0
+    }
+    pub fn can_next(&self) -> bool {
+        self.page + 1 < self.pages() || self.more
+    }
+    pub fn page_number(&self) -> String {
+        if self.shelf == Shelf::Online {
+            format!("Page {}", self.batch * 2 + self.page + 1)
+        } else {
+            format!("{} / {}", self.page + 1, self.pages())
+        }
+    }
+    fn search(&mut self, batch: usize, file: Option<PathBuf>) -> Task<Msg> {
+        self.reverse = batch < self.batch;
+        self.batch = batch;
+        self.more = false;
+        self.invalidate();
+        self.busy = true;
+        self.searched = true;
+        self.page = 0;
+        self.items.clear();
+        let version = self.version;
+        let (task, handle) = Task::perform(
+            klipy::search(self.query.clone(), batch + 1, file),
+            move |r| Msg::Gifs(Event::Results(version, r)),
+        )
+        .abortable();
+        self.jobs = Some(handle.abort_on_drop());
+        task
+    }
+
     fn load_page(&mut self) -> Task<Msg> {
         self.invalidate();
         let version = self.version;
@@ -188,7 +264,7 @@ impl Picker {
             ..Self::default()
         };
         let task = match shelf {
-            Shelf::Russy => self.refresh(),
+            Shelf::Russy | Shelf::Online => self.refresh(),
             Shelf::Mine => self.local(async { library::load(&library::index()?).await }),
         };
         Task::batch([operation::focus("gif-search"), task])
@@ -244,16 +320,15 @@ impl App {
             self.notice = "You can’t attach a GIF here right now.";
             return Task::none();
         }
-        let file = media::Upload::Gif {
-            filename: ready.filename.clone(),
-            bytes: ready.bytes.clone(),
-        };
-        let task = self.transfer(transfer::Event::Chosen(self.generation, file));
-        if let Some(pending) = &mut self.pending_file {
-            pending.preview = Some(ready.preview.clone());
-            pending.playing = !self.prefs.reduce_motion;
-        }
-        Task::batch([task, operation::focus("composer")])
+        self.pending_file = Some(transfer::Pending {
+            room: self.selected.clone(),
+            data: ready.data.clone(),
+            preview: Some(ready.preview.clone()),
+            playing: !self.prefs.reduce_motion,
+            progress: None,
+            error: None,
+        });
+        operation::focus("composer")
     }
     pub(super) fn gif_event(&mut self, event: Event) -> Task<Msg> {
         if !matches!(self.menu, Some(Menu::Gifs)) {
@@ -266,11 +341,68 @@ impl App {
             Event::Query(q) if q != p.query => {
                 p.query = q;
                 p.page = 0;
+                if p.shelf == Shelf::Online {
+                    p.busy = false;
+                    p.searched = false;
+                    p.batch = 0;
+                    p.more = false;
+                }
                 if !p.busy {
                     return p.refresh();
                 }
             }
-            Event::Page(by) if !p.busy && p.pages() > 1 => {
+            Event::Search if p.can_submit() => return p.search(0, self.klipy_file.clone()),
+            Event::PickConfig if p.shelf == Shelf::Online && !p.busy => {
+                let version = p.version;
+                return Task::perform(
+                    async {
+                        rfd::AsyncFileDialog::new()
+                            .set_title("Choose the .env containing RUSSY-CROSS")
+                            .pick_file()
+                            .await
+                            .map(|file| file.path().to_owned())
+                    },
+                    move |path| Msg::Gifs(Event::Config(version, path)),
+                );
+            }
+            Event::Config(v, Some(file)) if v == p.version && p.shelf == Shelf::Online => {
+                self.klipy_file = Some(file);
+                p.error = None;
+                p.searched = false;
+                return operation::focus("gif-search");
+            }
+            Event::Results(v, result) if v == p.version && p.shelf == Shelf::Online && p.busy => {
+                p.busy = false;
+                p.jobs = None;
+                match result {
+                    Ok(result) => {
+                        p.items = result.items;
+                        p.more = result.more;
+                        if p.reverse {
+                            p.page = p.pages().saturating_sub(1);
+                        }
+                        return p.load_page();
+                    }
+                    Err(e) => p.error = Some(e),
+                }
+            }
+            Event::CopySource(v, i) if valid(v, i) => {
+                if let Some(asset) = p.visible()[i].link() {
+                    let link = asset.url().to_owned();
+                    p.copied = true;
+                    return iced::clipboard::write(link);
+                }
+            }
+            Event::Page(by) if !p.busy && (p.can_previous() || p.can_next()) => {
+                if p.page == 0 && by < 0 && p.batch > 0 {
+                    return p.search(p.batch - 1, self.klipy_file.clone());
+                }
+                if p.page + 1 >= p.pages() && by > 0 && p.more {
+                    return p.search(p.batch + 1, self.klipy_file.clone());
+                }
+                if p.pages() == 0 {
+                    return Task::none();
+                }
                 p.page = p.page.saturating_add_signed(by).min(p.pages() - 1);
                 return p.load_page();
             }
@@ -285,7 +417,7 @@ impl App {
                         .local(async move { library::remove(&library::index()?, &path).await });
                 }
             }
-            Event::Bookmarks(v, result) if v == p.version && p.busy => {
+            Event::Bookmarks(v, result) if v == p.version && p.busy && p.shelf == Shelf::Mine => {
                 p.busy = false;
                 p.bookmarks = None;
                 let error = match result {
@@ -301,12 +433,18 @@ impl App {
             }
             Event::Poster(v, i, r) if v == p.version => {
                 if let Some(tile) = p.posters.get_mut(i) {
+                    let loaded = r.is_ok();
                     *tile = Some(r);
+                    if loaded && p.hovering == Some(i) && p.choosing.is_none() {
+                        return p.preview(i, false);
+                    }
                 }
             }
             Event::Hover(v, i, true) if valid(v, i) && !self.prefs.reduce_motion => {
                 p.hovering = Some(i);
-                return p.preview(i, false);
+                if matches!(p.posters[i], Some(Ok(_))) {
+                    return p.preview(i, false);
+                }
             }
             Event::Hover(v, i, false) if valid(v, i) && p.hovering == Some(i) => {
                 p.hovering = None;
@@ -314,6 +452,9 @@ impl App {
                 p.ready = None;
             }
             Event::Choose(v, i) if valid(v, i) => {
+                if p.shelf == Shelf::Online && p.posters[i].is_none() {
+                    return Task::none();
+                }
                 if let Some((j, ready)) = p.ready.take()
                     && i == j
                 {
@@ -398,6 +539,26 @@ mod tests {
         assert!(app.menu.is_none() && app.gifs.visible().is_empty());
     }
 
+    #[test]
+    fn online_search_is_explicit_and_cannot_inherit_private_terms() {
+        let mut app = picker();
+        drop(app.gif_event(Event::Query("personal filename".into())));
+        drop(app.gif_event(Event::Switch(Shelf::Online)));
+        assert!(app.gifs.query.is_empty() && app.gifs.jobs.is_none());
+        assert!(!app.gifs.can_submit());
+        drop(app.gif_event(Event::Query("earth".into())));
+        assert!(app.gifs.can_submit() && app.gifs.jobs.is_none());
+        drop(app.gif_event(Event::Search));
+        assert!(app.gifs.busy && app.gifs.jobs.is_some());
+        let v = app.gifs.version;
+        drop(app.gif_event(Event::Query("another".into())));
+        assert!(!app.gifs.busy && !app.gifs.searched && app.gifs.jobs.is_none());
+        drop(app.gif_event(Event::Results(v, Err("stale"))));
+        assert!(app.gifs.error.is_none() && app.gifs.visible().is_empty());
+        drop(app.update(Msg::Dismiss));
+        assert!(app.gifs.query.is_empty() && app.gifs.jobs.is_none());
+    }
+
     #[tokio::test]
     async fn preview_keeps_the_selected_bytes_until_upload() {
         let item = pack::results("coffee").pop().unwrap();
@@ -405,8 +566,11 @@ mod tests {
         assert!(still.preview.clip.is_none());
         let original = still.original.unwrap();
         let selected = item.prepare(Some(original.clone())).await.unwrap();
-        assert!(Arc::ptr_eq(&original, &selected.bytes));
-        assert_eq!(selected.filename, "Coffee.gif");
+        let transfer::Data::File(media::Upload::Gif { filename, bytes }) = &selected.data else {
+            panic!("expected a file")
+        };
+        assert!(Arc::ptr_eq(&original, bytes));
+        assert_eq!(filename, "Coffee.gif");
         assert!(selected.preview.clip.is_some());
     }
 }

@@ -366,6 +366,22 @@ mod desktop {
                             tasks.push(app.update(Msg::Gifs(event)));
                         }
                     }
+                    "online" | "online-missing" | "klipy-live" => {
+                        tasks.push(app.update(Msg::Menu(Menu::Gifs)));
+                        tasks.push(app.update(Msg::Gifs(gifs::Event::Switch(gifs::Shelf::Online))));
+                        if mode != "online" {
+                            tasks.push(app.update(Msg::Gifs(gifs::Event::Query("aurora".into()))));
+                            if mode == "online-missing" {
+                                drop(app.update(Msg::Gifs(gifs::Event::Search)));
+                                tasks.push(app.update(Msg::Gifs(gifs::Event::Results(
+                                    app.gifs.version,
+                                    Err(gifs::klipy::MISSING),
+                                ))));
+                            } else {
+                                tasks.push(app.update(Msg::Gifs(gifs::Event::Search)));
+                            }
+                        }
+                    }
                     "gif-play" | "gif-pause" => {
                         let play = Msg::Transfer(transfer::Event::Play(lines[6].id.clone()));
                         tasks.push(app.update(play.clone()));
@@ -397,7 +413,9 @@ mod desktop {
             let motion = mode
                 .starts_with("gif-")
                 .then_some(matches!(mode.as_str(), "gif-play" | "gif-viewer"));
-            let delay = if pointer.is_some() {
+            let delay = if mode == "klipy-live" {
+                10000
+            } else if pointer.is_some() {
                 1600
             } else if mode.starts_with("pack") {
                 1400

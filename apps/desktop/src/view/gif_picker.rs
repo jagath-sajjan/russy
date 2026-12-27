@@ -44,7 +44,11 @@ impl App {
         ]
         .align_y(Center);
         let mut tabs = Row::new().spacing(XS).align_y(Center).height(HIT);
-        for (shelf, name) in [(Shelf::Russy, "Russy"), (Shelf::Mine, "My GIFs")] {
+        for (shelf, name) in [
+            (Shelf::Russy, "Russy"),
+            (Shelf::Mine, "My GIFs"),
+            (Shelf::Online, "KLIPY"),
+        ] {
             let selected = picker.shelf == shelf;
             tabs = tabs.push(if selected {
                 View::from(
@@ -75,11 +79,18 @@ impl App {
             ));
         }
         let local = picker.shelf == Shelf::Mine;
+        let online = picker.shelf == Shelf::Online;
+        let submit = if online {
+            picker.can_submit().then_some(Msg::Gifs(Event::Search))
+        } else {
+            (!picker.busy && !picker.visible().is_empty())
+                .then_some(Msg::Gifs(Event::Choose(picker.version, 0)))
+        };
         let search = text_input(
-            if local {
-                "Find by filename"
-            } else {
-                "Find a reaction"
+            match picker.shelf {
+                Shelf::Mine => "Find by filename",
+                Shelf::Online => "Search KLIPY",
+                Shelf::Russy => "Find a reaction",
             },
             &picker.query,
         )
@@ -88,21 +99,64 @@ impl App {
         .padding([SM, MD])
         .size(LABEL)
         .on_input(|q| Msg::Gifs(Event::Query(q)))
-        .on_submit_maybe(
-            (!picker.busy && !picker.visible().is_empty())
-                .then_some(Msg::Gifs(Event::Choose(picker.version, 0))),
-        );
+        .on_submit_maybe(submit.clone());
+        let mut input_row = row![search].align_y(Center).spacing(SM);
+        if online {
+            input_row = input_row.push(tip(
+                button(
+                    container(glyph(
+                        Icon::Search,
+                        if submit.is_some() {
+                            p.on_accent
+                        } else {
+                            p.disabled
+                        },
+                        ICON,
+                    ))
+                    .center(HIT),
+                )
+                .padding(0)
+                .style(control(Kind::Primary))
+                .on_press_maybe(submit),
+                "Search KLIPY · Enter",
+            ));
+        }
         let mut body = column![header].spacing(gap);
         if !compact {
             body = body.push(divider());
         }
-        body = body.push(tabs).push(search);
+        body = body.push(tabs).push(input_row);
         if let Some(reason) = picker.error {
             body = body.push(text(reason).size(CAPTION).color(p.warning));
+            if matches!(reason, gifs::klipy::MISSING | gifs::klipy::REJECTED) {
+                body = body.push(minor(
+                    "Choose .env for this session…",
+                    Msg::Gifs(Event::PickConfig),
+                ));
+            }
         }
         let mut grid = Column::new().spacing(gap);
-        if picker.busy || picker.visible().is_empty() {
-            let label = if picker.busy {
+        if online && !picker.searched {
+            let info = column![
+                row![glyph(Icon::Search,p.accent,ICON),text("KLIPY").font(BOLD).size(LABEL)]
+                    .align_y(Center).spacing(SM),
+                text("Press Enter to search. KLIPY receives your query and IP address. Matrix account and chat details stay private.").size(CAPTION).color(p.secondary),
+                text("You’ll preview the GIF before sharing its original link.").size(CAPTION).color(p.secondary),
+            ].spacing(SM);
+            grid = grid.push(
+                container(info)
+                    .padding(SM)
+                    .width(Fill)
+                    .center_y(2 * (tile_height + caption_height)),
+            );
+        } else if picker.busy || picker.visible().is_empty() {
+            let label = if online && picker.busy {
+                "Searching KLIPY…"
+            } else if online && picker.error.is_some() {
+                "You can retry or use your local GIFs."
+            } else if online {
+                "No matching animations. Try a different word."
+            } else if picker.busy {
                 "Opening My GIFs…"
             } else if local && picker.query.is_empty() {
                 "Add GIFs from this device to get started."
@@ -128,6 +182,12 @@ impl App {
         }
         let help = if picker.choosing.is_some() {
             "Preparing your GIF…"
+        } else if picker.copied {
+            "Source link copied."
+        } else if online && compact {
+            "Powered by KLIPY"
+        } else if online {
+            "Powered by KLIPY · Sends a link"
         } else if local && compact {
             "Local shortcuts"
         } else if local {
@@ -143,7 +203,7 @@ impl App {
             .align_y(Center)
             .height(HIT)
             .spacing(XS);
-        if picker.pages() > 1 && !picker.busy {
+        if (picker.can_previous() || picker.can_next()) && !picker.busy {
             footer = footer.push(pagination(picker, p));
         }
         body.push(grid.height(2 * (tile_height + caption_height) + gap as u32))
@@ -189,6 +249,9 @@ impl App {
                 item.title.as_str(),
             ),
         };
+        let enabled = picker.choosing.is_none()
+            && (picker.shelf != Shelf::Online
+                || (item.link().is_some() && picker.posters[i].is_some()));
         let image = button(container(image).center_x(Fill).center_y(tile_height))
             .width(Fill)
             .key(&item.title)
@@ -198,12 +261,7 @@ impl App {
             } else {
                 Kind::Quiet
             }))
-            .on_press_maybe(
-                picker
-                    .choosing
-                    .is_none()
-                    .then_some(Msg::Gifs(Event::Choose(version, i))),
-            );
+            .on_press_maybe(enabled.then_some(Msg::Gifs(Event::Choose(version, i))));
         let image: View = if tip_text == item.title && item.title.chars().count() <= 10 {
             image.into()
         } else {
@@ -216,7 +274,14 @@ impl App {
                 .on_exit(Msg::Gifs(Event::Hover(version, i, false)));
         }
         let local = picker.shelf == Shelf::Mine;
-        let label = short(&item.title, if local { 10 } else { 15 });
+        let label = short(
+            &item.title,
+            if local || item.link().is_some() {
+                10
+            } else {
+                15
+            },
+        );
         let mut caption = row![
             container(
                 text(label)
@@ -239,6 +304,16 @@ impl App {
                 "Remove shortcut and keep original file",
             ));
         }
+        if item.link().is_some() {
+            caption = caption.push(tip(
+                button(container(glyph(Icon::Link, p.secondary, 14)).center(caption_height))
+                    .key(&item.title)
+                    .padding(0)
+                    .style(control(Kind::Quiet))
+                    .on_press(Msg::Gifs(Event::CopySource(version, i))),
+                "Copy KLIPY GIF link",
+            ));
+        }
         column![tile, caption].width(Fill).into()
     }
 }
@@ -254,16 +329,9 @@ fn pagination(picker: &Picker, p: &Tokens) -> View<'static> {
         )
     };
     row![
-        arrow(Icon::Left, "Previous page", -1, picker.page > 0),
-        text(format!("{} / {}", picker.page + 1, picker.pages()))
-            .size(CAPTION)
-            .color(p.secondary),
-        arrow(
-            Icon::Right,
-            "Next page",
-            1,
-            picker.page + 1 < picker.pages()
-        )
+        arrow(Icon::Left, "Previous page", -1, picker.can_previous()),
+        text(picker.page_number()).size(CAPTION).color(p.secondary),
+        arrow(Icon::Right, "Next page", 1, picker.can_next())
     ]
     .align_y(Center)
     .spacing(XS)
