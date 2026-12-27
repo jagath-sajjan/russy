@@ -38,7 +38,7 @@ impl App {
             let stripe = container(space::vertical().height(if active { 24 } else { 6 }))
                 .width(4)
                 .style(move |_| surface(mark, XS));
-            let mut face: View = container(icon).center(44).into();
+            let mut face: View = container(icon).center(brand::TILE_SIDE).into();
             if mentions > 0 {
                 face = stack![
                     face,
@@ -59,7 +59,7 @@ impl App {
         };
         let mut rail = column![
             item(
-                glyph(Icon::Brand, p.accent, 28),
+                glyph(Icon::Brand, p.accent, brand::MARK_SIDE),
                 Section::Home,
                 "Russy home",
                 self.navigation.home
@@ -84,7 +84,7 @@ impl App {
         }
         rail = rail.push(
             container(tip(
-                button(container(glyph(Icon::Plus, p.accent, 22)).center(44))
+                button(container(glyph(Icon::Plus, p.accent, 22)).center(brand::TILE_SIDE))
                     .padding(0)
                     .style(control(Kind::Soft))
                     .on_press(Msg::Show(Panel::Explore)),

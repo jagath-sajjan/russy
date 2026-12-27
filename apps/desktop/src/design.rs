@@ -34,7 +34,7 @@ pub const SM: f32 = 8.;
 pub const MD: f32 = 12.;
 pub const LG: f32 = 16.;
 pub const XL: f32 = 24.;
-pub const RADIUS: f32 = 8.;
+pub const RADIUS: f32 = super::brand::CORNER;
 pub const RAIL: u32 = 68;
 pub const SIDE: u32 = 256;
 pub const ROOM_HEIGHT: f32 = 34.;
@@ -80,12 +80,12 @@ pub const DARK: Tokens = Tokens {
     chat: color!(0x1b1d23),
     raised: color!(0x23262d),
     hover: color!(0x292d35),
-    selected: color!(0x303448),
+    selected: super::brand::TILE,
     line: color!(0x343844),
     text: color!(0xf0f1f3),
     secondary: color!(0xb7bcc7),
     muted: color!(0x9ca3b1),
-    accent: color!(0x9aabff),
+    accent: super::brand::INK,
     on_accent: color!(0x14172b),
     success: color!(0x57c89b),
     warning: color!(0xe4b566),

@@ -127,6 +127,8 @@ mod desktop {
         (server, client)
     }
     pub fn capture() -> iced::Result {
+        #[cfg(target_os = "macos")]
+        launcher::dock_icon();
         let _production_entry = main as fn() -> iced::Result;
         let rt = tokio::runtime::Runtime::new().unwrap();
         let login = std::env::var("LOGIN").is_ok();

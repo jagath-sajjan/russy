@@ -167,3 +167,16 @@ signs rendered as boxes on this Mac, so browsing uses Emoji 17 and earlier.
 Glyph coverage still depends on installed fonts. A loopback test checks
 the reaction key including the skin tone, local ownership and the outgoing
 SDK requests for both adding and removing reactions.
+
+| Emoji reactions | Shortcode completion |
+| --- | --- |
+| ![Searchable emoji grid](../screenshots/reactions.png) | ![Completion in a narrow chat](../screenshots/completion.png) |
+
+### Launcher identity
+
+The [macOS icon](../screenshots/macos-icon.png) was rendered by NSWorkspace
+from the extracted app bundle. The rail and launcher share the same path,
+stroke and colors. macOS applies its own appearance treatment. The ICNS
+round-trip included inspection at 16, 32 and 128 px. The Linux package
+layout and ten Windows ICO frames were checked separately on macOS.
+Windows and Linux desktop behavior still needs native testing.

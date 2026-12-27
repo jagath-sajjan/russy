@@ -134,15 +134,7 @@ impl Icon {
                 ring!(8, 9, 1.5);
                 line!(3, 18, 8, 13, 11, 16, 16, 11, 21, 16);
             }
-            Brand => {
-                line!(4, 20, 4, 5);
-                path.quad_to(4., 3., 6., 3.);
-                line!(6, 3, 13, 3);
-                path.cubic_to(22., 3., 22., 14., 13., 14.);
-                line!(13, 14, 10, 14, 6, 18);
-                line!(13, 14, 20, 21);
-                line!(9, 9, 14, 9);
-            }
+            Brand => super::brand::mark(&mut path),
             Chat => {
                 line!(8, 18, 3, 21, 3, 7);
                 path.quad_to(3., 4., 6., 4.);
@@ -222,7 +214,11 @@ impl Icon {
         paint.set_color_rgba8(ink[0], ink[1], ink[2], ink[3]);
         let mut pixmap = Pixmap::new(72, 72).unwrap();
         let stroke = Stroke {
-            width: if self == Brand { 2.7 } else { 1.85 },
+            width: if self == Brand {
+                super::brand::STROKE
+            } else {
+                1.85
+            },
             line_cap: LineCap::Round,
             line_join: LineJoin::Round,
             ..Default::default()

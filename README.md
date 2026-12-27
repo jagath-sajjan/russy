@@ -25,8 +25,9 @@ artifact zip first. Only use builds from a trusted checkout or workflow.
   it. Local signing is ad hoc. Distributed builds are not notarized. Build
   from source if macOS blocks the downloaded bundle.
 - **Linux** — Extract the tarball to a new folder. Run ./bin/russy or install
-  bin/russy under ~/.local/bin and the desktop entry under
-  ~/.local/share/applications. Include ~/.local/bin on PATH.
+  bin/russy under ~/.local/bin. Copy both share/applications and share/icons
+  to their matching directories under ~/.local/share to install the launcher
+  and its icon. Include ~/.local/bin on PATH.
 - **Windows** — Extract the inner zip and run Russy.exe. The executable has no
   publisher signature. You can build with Cargo using the MSVC toolchain.
 

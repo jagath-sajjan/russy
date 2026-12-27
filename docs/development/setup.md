@@ -63,6 +63,22 @@ sockets. The public discovery smoke test is optional and unauthenticated.
     cargo test --locked -p matrix-service public_discovery -- --ignored --nocapture
     cargo run --locked -p desktop
 
+### Application icons
+
+`apps/desktop/src/brand.rs` defines the Russy mark, its proportions and the
+dark rail colors. The launcher and the navigation rail use the same path.
+After a change, regenerate the assets from the repository root on macOS
+with the native `iconutil` tool available.
+
+    cargo run --locked -p desktop --example app_icons
+    cargo run --locked -p desktop --example app_icons -- --check
+
+Check in the resulting PNG, ICO and ICNS. Windows embeds the ICO at build
+time. Linux uses the PNG for the window and installed desktop entry.
+Packaged Mac apps use the ICNS in Contents/Resources. Direct launches use
+the same data through AppKit. The example can also regenerate the PNG
+and ICO on other operating systems.
+
 ## Manual acceptance
 
 Use a dedicated test account and a second Matrix client. Keep credentials on

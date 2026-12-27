@@ -13,9 +13,11 @@ mod security;
 mod transfer;
 use compose::{Draft, Intent};
 mod avatars;
+mod brand;
 mod design;
 mod history;
 mod icons;
+mod launcher;
 mod view;
 use client_core::Section;
 use iced::{Size, Task, futures::StreamExt, widget::operation};
@@ -30,13 +32,11 @@ use matrix_service::{
 use std::{sync::Arc, time::Instant};
 
 fn main() -> iced::Result {
+    #[cfg(target_os = "macos")]
+    launcher::dock_icon();
     iced::application(App::boot, App::update, App::view)
         .title("Russy")
-        .window(iced::window::Settings {
-            size: Size::new(1140., 760.),
-            min_size: Some(Size::new(480., 460.)),
-            ..Default::default()
-        })
+        .window(launcher::settings())
         .centered()
         .default_font(design::SANS)
         .theme(|s: &App| design::theme(s.prefs.appearance.resolve(s.system)))
