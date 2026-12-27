@@ -186,3 +186,12 @@ composer and the narrow emoji picker.
 
     HOVER=1065,703 SHOT=target/hover.png cargo run --locked -p desktop --example capture
     SCENE=emoji-people SMALL=1 HOVER=260,332 CLICK=1 SHOT=target/selection.png cargo run --locked -p desktop --example capture
+
+## Native release builds
+
+CI checks the desktop redesign branch and main on all three native runners.
+A stable version tag such as `v1.0.0` runs the same matrix. The publish job
+requires all three packages, a matching workspace version and a matching
+first changelog section. It checks the archive contents, writes SHA256SUMS
+and creates a GitHub Release for the existing tag. Only the publish job
+has write access. Service keys and local .env files stay out of archives.
