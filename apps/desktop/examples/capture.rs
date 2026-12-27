@@ -2,6 +2,9 @@
 //! loopback server. Does not open the credential store.
 mod desktop {
     include!("../src/main.rs");
+    mod timing {
+        include!("capture/timing.rs");
+    }
     use iced::window;
     use serde_json::json;
     use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path_regex};
@@ -159,6 +162,15 @@ mod desktop {
         );
         let light = opt("LIGHT");
         let mode = std::env::var("SCENE").unwrap_or_default();
+        let samples = std::env::var("PERF_FRAMES")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .map(|n| n.clamp(10, 240));
+        let room_count = std::env::var("PERF_ROOMS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or_default()
+            .min(10_000);
         let keyboard = mode == "keyboard";
         let status = Arc::new(rt.block_on(crypto::status(client.clone())));
         let start = Instant::now();
@@ -180,6 +192,16 @@ mod desktop {
             if !login {
                 app.client = Some(client.clone());
                 app.rooms = rooms.clone();
+                if room_count > app.rooms.len() {
+                    let mut template = app.rooms.iter().find(|room| !room.space).unwrap().clone();
+                    template.avatar = None;
+                    for n in app.rooms.len()..room_count {
+                        template.name = format!("Channel {n:04}");
+                        template.id = format!("!sample{n}:example.org");
+                        app.rooms.push(template.clone());
+                    }
+                    eprintln!("{} sidebar entries", app.rooms.len());
+                }
                 app.connection = state;
                 app.timeline = Some(t.clone());
                 app.selected = "!r1:example.org".into();
@@ -191,7 +213,7 @@ mod desktop {
                 if mode == "first" {
                     fixture.truncate(6);
                 }
-                if mode == "stress" {
+                if mode == "stress" || samples.is_some() {
                     fixture = (0..500)
                         .map(|n| {
                             let mut l = lines[n % 5].clone();
@@ -269,6 +291,9 @@ mod desktop {
                 }
                 eprintln!("100 view constructions in {:?}", now.elapsed());
             }
+            if samples.is_some() {
+                return (app, Task::batch(tasks));
+            }
             let path = path.clone();
             let shot = Task::perform(
                 async { tokio::time::sleep(std::time::Duration::from_millis(800)).await },
@@ -291,6 +316,9 @@ mod desktop {
             tasks.push(shot);
             (app, Task::batch(tasks))
         };
+        if let Some(samples) = samples {
+            return timing::measure(boot, size, light, samples);
+        }
         iced::application(
             boot,
             move |app: &mut App, msg| match msg {

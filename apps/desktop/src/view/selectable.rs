@@ -89,7 +89,9 @@ pub fn body<'a>(d: &'a history::Display, id: &'a ItemId, interactive: bool) -> V
     if !interactive {
         return paragraph.into();
     }
-    let content = &d.content;
+    let content = d
+        .content
+        .get_or_init(|| text_editor::Content::with_text(&d.body));
     let editor = text_editor(content)
         .height(iced::Shrink)
         .padding(0)

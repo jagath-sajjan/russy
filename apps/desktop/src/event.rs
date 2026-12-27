@@ -102,7 +102,7 @@ pub(super) enum Msg {
     Pick(ItemId),
     Hover(ItemId, bool),
     Zone(jiff::tz::TimeZone),
-    Scrolled(f32),
+    AtLatest(bool),
     Jump(ItemId),
     Newer,
     SelectText(ItemId, iced::widget::text_editor::Action),

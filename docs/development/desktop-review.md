@@ -118,3 +118,27 @@ for the complete changes, including this report.
 | `04a105b` | refactor(ui): separate event handlers and clarify room workflows |
 | `2f653c3` | fix(media): bound avatar requests and keep uploads with their rooms |
 | `9e655f5` | feat(a11y): expose keyboard message menus and shortcut guidance |
+
+## Release responsiveness follow-up
+
+The original 5d83ca4 release renderer missed the 16.7 ms budget for a 60 Hz
+display on this Mac. It also returned to the bottom after a single 100 px
+scroll when adding the jump button replaced the scrollable widget. Keeping a
+stable stack and observing the end of the timeline fixes that reset. The same
+run emitted two boundary notifications, down from 52 scroll updates. Text
+selection editors are allocated on interaction.
+
+Intervals below are medians over 48 native redraws per interaction in a
+1140 × 760 release window on Apple M1, using the 500-event test scene.
+The first row used the software-only release build. The other rows came
+from the same revised executable with Iced's two rendering paths.
+
+| Renderer | Scroll | Type | Hover |
+| --- | ---: | ---: | ---: |
+| Original tiny-skia | 23.20 ms | 22.39 ms | 23.16 ms |
+| Revised tiny-skia | 21.52 ms | 21.56 ms | 22.26 ms |
+| Revised default wgpu | 16.68 ms | 16.66 ms | 16.75 ms |
+
+The default run's 95th percentiles were 17.86, 17.36 and 17.55 ms.
+Results depend on the hardware, window size and OS display pacing.
+See [the replay procedure](setup.md#redraw-measurements).

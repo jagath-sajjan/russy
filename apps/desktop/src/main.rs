@@ -425,7 +425,7 @@ impl App {
             | Msg::Opened(..)
             | Msg::Typing(..)
             | Msg::Lines(..)
-            | Msg::Scrolled(_)
+            | Msg::AtLatest(_)
             | Msg::Jump(_)
             | Msg::Newer
             | Msg::SelectText(..)

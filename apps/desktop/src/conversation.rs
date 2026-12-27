@@ -58,8 +58,8 @@ impl App {
             }
             Msg::Typing(n, s) if n == g => self.typing = s,
             Msg::Lines(n, v) if n == g => return self.update_lines(v),
-            Msg::Scrolled(y) => {
-                self.history.away = y > 24.;
+            Msg::AtLatest(at_bottom) => {
+                self.history.away = !at_bottom;
                 if !self.history.away && self.back == 0 {
                     self.history.new = 0;
                 }
@@ -83,8 +83,9 @@ impl App {
             Msg::SelectText(id, a) => {
                 if !a.is_edit()
                     && let Some(display) = self.history.visible.get_mut(&id)
+                    && let Some(content) = display.content.get_mut()
                 {
-                    display.content.perform(a);
+                    content.perform(a);
                     self.picked = Some(id);
                 }
             }

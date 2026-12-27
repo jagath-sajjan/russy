@@ -1,4 +1,3 @@
-
 [package]
 name = "desktop"
 version.workspace = true
@@ -6,10 +5,15 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Iced tries the native graphics adapter first and retains its CPU renderer.
+default = ["gpu"]
+gpu = ["iced/wgpu"]
+
 [dependencies]
 client-core.workspace = true
 matrix-service.workspace = true
-iced = { version = "0.14", default-features = false, features = ["tiny-skia","advanced","linux-theme-detection","tokio","x11","wayland","crisp","advanced-shaping","image-without-codecs"] }
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "advanced", "linux-theme-detection", "tokio", "x11", "wayland", "crisp", "advanced-shaping", "image-without-codecs"] }
 image = { version = "0.25", default-features = false, features = ["png","jpeg","webp"] }
 matrix-sdk.workspace = true
 tokio.workspace = true

@@ -1,5 +1,5 @@
 use super::*;
-use iced::widget::{column, hover};
+use iced::widget::{column, hover, sensor};
 impl App {
     pub(super) fn timeline_view(&self) -> View<'_> {
         let p = self.colors();
@@ -106,13 +106,19 @@ impl App {
                     .padding(SM),
             );
         }
-        let scroller = list(feed)
+        // A trailing sensor reports only crossings of the near-bottom boundary.
+        // The scrollable stays in the same tree slot when the button appears.
+        let edge = sensor(space::horizontal().height(1))
+            .anticipate(LG)
+            .on_show(|_| Msg::AtLatest(true))
+            .on_hide(Msg::AtLatest(false));
+        let scroller = list(feed.push(edge))
             .anchor_bottom()
             .id("history")
-            .height(Fill)
-            .on_scroll(|v| Msg::Scrolled(v.absolute_offset().y));
+            .height(Fill);
+        let layers = stack![scroller];
         if self.back == 0 && !self.history.away {
-            return scroller.into();
+            return layers.into();
         }
         let label = if self.history.new > 0 {
             format!("{} new · Jump to latest", self.history.new)
@@ -123,14 +129,14 @@ impl App {
             .padding([SM, MD])
             .style(control(Kind::Primary))
             .on_press(Msg::Latest);
-        stack![
-            scroller,
-            container(jump)
-                .align_right(Fill)
-                .align_bottom(Fill)
-                .padding(LG)
-        ]
-        .into()
+        layers
+            .push(
+                container(jump)
+                    .align_right(Fill)
+                    .align_bottom(Fill)
+                    .padding(LG),
+            )
+            .into()
     }
 
     fn message<'a>(&'a self, l: &'a Line, d: &'a history::Display, grouped: bool) -> View<'a> {

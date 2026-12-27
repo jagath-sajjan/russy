@@ -120,3 +120,21 @@ same test account. Check both the rejection and matching paths. Confirm
 trust from the other client. Check accessible navigation and text selection
 with the native keyboard and assistive tools on each platform. Repeat
 the [visual review](desktop-review.md) after changes to layout and rendering.
+
+## Redraw measurements
+
+Run in a graphical session without another build competing for CPU time.
+Only the example has the timing driver. It uses a 500-event room, scrolls
+away from the bottom and reports whether the jump control preserved that
+position. Then it steps through scrolling, typing and movement between
+message actions. No text is sent. Increase `PERF_ROOMS` for a large sidebar.
+
+    cargo build --locked --release -p desktop --example capture
+    PERF_FRAMES=48 target/release/examples/capture
+    PERF_ROOMS=1500 PERF_FRAMES=48 target/release/examples/capture
+    ICED_BACKEND=tiny-skia PERF_FRAMES=48 target/release/examples/capture
+
+Compare median and 95th percentile intervals at the same window size,
+display scale, refresh rate and power setting. A redraw interval includes
+display pacing. It measures a different part of the application from the
+time to construct a view. It cannot determine input latency or network speed.

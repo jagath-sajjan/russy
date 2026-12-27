@@ -46,3 +46,12 @@ sliding sync deployment. SDK UI owns timeline updates, edits and local echoes.
 No custom encryption, dedicated backend or parallel plaintext message store.
 Use the local encrypted store even when online. Do not retry an encrypted send
 as plaintext. Only the SDK decides which events to encrypt under Matrix rules.
+
+## ADR 008 — Desktop rendering
+
+Enable Iced's wgpu renderer by default. On machines without an available
+adapter Iced can fall back to tiny-skia. Keep both renderers on the same
+widget tree and the same color tokens. Set `ICED_BACKEND=tiny-skia` to
+diagnose driver issues or build desktop with `--no-default-features` for a
+software-only binary. The application has no frame-rate subscription for
+idle chat. The test fixture subscribes only during a timing run.

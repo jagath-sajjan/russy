@@ -1,6 +1,6 @@
 use super::*;
 use iced::widget::text_editor;
-use std::collections::HashMap;
+use std::{cell::OnceCell, collections::HashMap};
 
 #[derive(Default)]
 pub struct History {
@@ -11,7 +11,7 @@ pub struct History {
     pub new: usize,
 }
 pub struct Display {
-    pub content: text_editor::Content,
+    pub content: OnceCell<text_editor::Content>,
     pub body: String,
     pub date: String,
     pub time: String,
@@ -29,7 +29,7 @@ impl Display {
                 .unwrap_or_else(|| "Unknown time".into())
         };
         Self {
-            content: text_editor::Content::with_text(&line.body),
+            content: OnceCell::new(),
             body: line.body.clone(),
             timestamp: line.time,
             date: format("%A, %B %-d, %Y"),
@@ -72,6 +72,7 @@ impl App {
     }
     pub(super) fn prepare_page(&mut self) {
         let mut old = std::mem::take(&mut self.history.visible);
+        self.history.visible.reserve(self.range().len());
         for line in &self.lines[self.range()] {
             let display = old
                 .remove(&line.id)
@@ -135,11 +136,17 @@ mod tests {
     fn preserve_window_on_arrival_and_jump() {
         let mut app = App::default();
         let _ = app.update_lines((0..80).map(sample).collect());
-        let _ = app.update(Msg::Scrolled(90.));
+        let _ = app.update(Msg::AtLatest(false));
         let _ = app.update_lines((0..83).map(sample).collect());
         assert_eq!(app.range(), 20..80);
         assert_eq!(app.history.new, 3);
         assert_eq!(app.history.visible.len(), 60);
+        assert!(
+            app.history
+                .visible
+                .values()
+                .all(|d| d.content.get().is_none())
+        );
         let _ = app.update(Msg::Jump(sample(4).id));
         assert_eq!(app.range(), 0..5);
         let _ = app.update(Msg::Latest);
