@@ -6,6 +6,7 @@ mod composer;
 mod emoji_picker;
 mod explore;
 mod gif_picker;
+mod hint;
 mod onboarding;
 mod people;
 mod player;
@@ -22,7 +23,7 @@ use components::*;
 use iced::widget::{mouse_area, opaque, stack};
 use iced::{
     Center, Element, Fill,
-    widget::{Column, column, container, row, scrollable, space, text, text_input, tooltip},
+    widget::{Column, column, container, row, scrollable, space, text, text_input},
 };
 use icons::Icon;
 

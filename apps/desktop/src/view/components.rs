@@ -5,15 +5,7 @@ pub fn glyph(icon: Icon, ink: Color, size: u32) -> View<'static> {
     image(icon.handle(ink)).width(size).height(size).into()
 }
 pub fn tip<'a>(item: impl Into<View<'a>>, label: impl Into<String>) -> View<'a> {
-    tooltip(
-        item,
-        text(label.into()).size(CAPTION),
-        tooltip::Position::FollowCursor,
-    )
-    .gap(10)
-    .padding(SM)
-    .style(panel)
-    .into()
+    access::hint(item.into(), label.into(), 0., 0.)
 }
 pub fn action(icon: Icon, label: &str, msg: Msg, p: &Tokens) -> View<'static> {
     tip(

@@ -59,6 +59,7 @@ impl<'a> From<Button<'a>> for View<'a> {
             key: b.key,
             msg: b.msg,
             blocked: false,
+            label: None,
         })
     }
 }
@@ -68,6 +69,16 @@ pub(super) fn background<'a>(inner: impl Into<View<'a>>, blocked: bool) -> View<
         key: None,
         msg: None,
         blocked,
+        label: None,
+    })
+}
+pub(super) fn hint(inner: View<'_>, label: String, above: f32, below: f32) -> View<'_> {
+    Element::new(Frame {
+        inner,
+        key: None,
+        msg: None,
+        blocked: false,
+        label: Some((label, above, below)),
     })
 }
 struct Frame<'a> {
@@ -75,9 +86,10 @@ struct Frame<'a> {
     key: Option<&'a str>,
     msg: Option<Msg>,
     blocked: bool,
+    label: Option<(String, f32, f32)>,
 }
 #[derive(Default)]
-struct Focus(bool, Option<String>);
+struct Focus(bool, Option<String>, hint::State);
 impl Focusable for Focus {
     fn focus(&mut self) {
         self.0 = true;
@@ -94,7 +106,11 @@ impl Widget<Msg, Theme, Renderer> for Frame<'_> {
         tree::Tag::of::<Focus>()
     }
     fn state(&self) -> tree::State {
-        tree::State::new(Focus(false, self.key.map(str::to_owned)))
+        tree::State::new(Focus(
+            false,
+            self.key.map(str::to_owned),
+            hint::State::default(),
+        ))
     }
     fn children(&self) -> Vec<Tree> {
         vec![Tree::new(&self.inner)]
@@ -108,6 +124,9 @@ impl Widget<Msg, Theme, Renderer> for Frame<'_> {
     }
     fn size(&self) -> Size<Length> {
         self.inner.as_widget().size()
+    }
+    fn size_hint(&self) -> Size<Length> {
+        self.inner.as_widget().size_hint()
     }
     fn layout(&mut self, tree: &mut Tree, r: &Renderer, limits: &layout::Limits) -> layout::Node {
         self.inner
@@ -160,7 +179,18 @@ impl Widget<Msg, Theme, Renderer> for Frame<'_> {
         if self.blocked && !matches!(event, Event::Window(_)) {
             return;
         }
+        let cursor = if self.blocked {
+            mouse::Cursor::Unavailable
+        } else {
+            cursor
+        };
         let focus = tree.state.downcast_mut::<Focus>();
+        if let Some((label, _, _)) = &self.label {
+            let position = cursor
+                .position_over(layout.bounds())
+                .filter(|point| viewport.contains(*point));
+            focus.2.update(label, event, position, shell);
+        }
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(_)) => focus.unfocus(),
             Event::Keyboard(iced::keyboard::Event::KeyPressed {
@@ -226,8 +256,22 @@ impl Widget<Msg, Theme, Renderer> for Frame<'_> {
         if self.blocked {
             return None;
         }
-        self.inner
-            .as_widget_mut()
-            .overlay(&mut tree.children[0], layout, r, viewport, translation)
+        let inner = self.inner.as_widget_mut().overlay(
+            &mut tree.children[0],
+            layout,
+            r,
+            viewport,
+            translation,
+        );
+        inner.or_else(|| {
+            let (label, above, below) = self.label.as_ref()?;
+            let mut bounds = layout.bounds();
+            bounds.y -= above;
+            bounds.height += above + below;
+            tree.state
+                .downcast_mut::<Focus>()
+                .2
+                .overlay(label, bounds, translation)
+        })
     }
 }

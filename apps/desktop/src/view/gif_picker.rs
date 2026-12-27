@@ -204,7 +204,12 @@ impl App {
                     .is_none()
                     .then_some(Msg::Gifs(Event::Choose(version, i))),
             );
-        let mut tile = mouse_area(tip(image, tip_text));
+        let image: View = if tip_text == item.title && item.title.chars().count() <= 10 {
+            image.into()
+        } else {
+            tip(image, tip_text)
+        };
+        let mut tile = mouse_area(image);
         if !self.prefs.reduce_motion {
             tile = tile
                 .on_enter(Msg::Gifs(Event::Hover(version, i, true)))

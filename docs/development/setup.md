@@ -178,3 +178,11 @@ Compare median and 95th percentile intervals at the same window size,
 display scale, refresh rate and power setting. A redraw interval includes
 display pacing. It measures a different part of the application from the
 time to construct a view. It cannot determine input latency or network speed.
+
+To replay a hover, set `HOVER=x,y` in logical window coordinates. The
+capture example moves an internal pointer only. Add `CLICK=1` to replay
+a left-click after the hint appears. The following checks target the
+composer and the narrow emoji picker.
+
+    HOVER=1065,703 SHOT=target/hover.png cargo run --locked -p desktop --example capture
+    SCENE=emoji-people SMALL=1 HOVER=260,332 CLICK=1 SHOT=target/selection.png cargo run --locked -p desktop --example capture

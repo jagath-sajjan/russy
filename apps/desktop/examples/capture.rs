@@ -2,6 +2,9 @@
 //! loopback server. Does not open the credential store.
 mod desktop {
     include!("../src/main.rs");
+    mod pointer {
+        include!("capture/pointer.rs");
+    }
     mod playback {
         include!("capture/playback.rs");
     }
@@ -188,6 +191,7 @@ mod desktop {
             .and_then(|v| v.parse::<usize>().ok())
             .unwrap_or_default()
             .min(10_000);
+        let pointer = *pointer::POINTER;
         let keyboard = mode == "keyboard";
         let status = Arc::new(rt.block_on(crypto::status(client.clone())));
         let start = Instant::now();
@@ -393,7 +397,13 @@ mod desktop {
             let motion = mode
                 .starts_with("gif-")
                 .then_some(matches!(mode.as_str(), "gif-play" | "gif-viewer"));
-            let delay = if mode.starts_with("pack") { 1400 } else { 800 };
+            let delay = if pointer.is_some() {
+                1600
+            } else if mode.starts_with("pack") {
+                1400
+            } else {
+                800
+            };
             let shot = Task::perform(
                 async move { tokio::time::sleep(std::time::Duration::from_millis(delay)).await },
                 |_| (),
@@ -442,12 +452,17 @@ mod desktop {
                     eprintln!("Room switch, selection, message menu and reply draft passed");
                     Task::batch([task, step, context, close, reply, draft])
                 }
+                Msg::Menu(Menu::Emoji(_) | Menu::Gifs) | Msg::Emoji(..) | Msg::Hover(..)
+                    if pointer.is_some() =>
+                {
+                    app.update(msg)
+                }
                 Msg::Gifs(..)
                 | Msg::RoomsScrolled(_)
                 | Msg::Transfer(transfer::Event::Preview(..)) => app.update(msg),
                 _ => Task::none(),
             },
-            App::view,
+            pointer::view,
         )
         .window_size(size)
         .default_font(design::SANS)

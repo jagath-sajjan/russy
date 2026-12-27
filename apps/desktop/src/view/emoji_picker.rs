@@ -164,7 +164,7 @@ impl App {
                 .center_y(EMOJI_CELL * 2),
             );
         }
-        for line in page.chunks(COLUMNS) {
+        for (index, line) in page.chunks(COLUMNS).enumerate() {
             let mut row = Row::new().spacing(XS);
             for &base in line {
                 let item = if searching && emojis::get(&picker.query) == Some(base) {
@@ -172,9 +172,13 @@ impl App {
                 } else {
                     toned(base, tone)
                 };
-                row = row.push(tip(
+                // Keep the whole grid free while browsing between choices.
+                let step = EMOJI_CELL as f32 + XS;
+                row = row.push(access::hint(
                     cell(item.as_str(), 24, false, Event::Choose(base)),
                     label(item),
+                    index as f32 * step,
+                    (4usize.saturating_sub(index)) as f32 * step,
                 ));
             }
             for _ in line.len()..COLUMNS {

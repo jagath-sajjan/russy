@@ -198,3 +198,11 @@ The 369 × 354 logical viewport exposed a hidden pager and overlapping
 attachment details. The compact grid and two-line file label were
 inspected again at that size. The narrow inline animation changed 1,984
 pixels over 390 ms while the unplayed full-width chat poster stayed still.
+
+### Hover hints
+
+Hover now waits for 550 ms of stillness. A passive label uses the whole
+control as an exclusion zone and flips at window edges. Emoji names are
+positioned outside the five rows of choices. Moving, pressing a button,
+typing, scrolling and changing window focus dismiss the label. The native
+replay exercised the rail, top-right menu, composer and emoji selection.

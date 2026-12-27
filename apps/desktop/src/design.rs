@@ -31,6 +31,8 @@ pub const BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..SANS
 };
+pub const HINT_DELAY_MS: u64 = 550;
+pub const HINT_WIDTH: f32 = 288.;
 pub const CAPTION: u32 = 13;
 pub const LABEL: u32 = 14;
 pub const BODY: u32 = 16;
