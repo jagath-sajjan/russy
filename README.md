@@ -8,15 +8,34 @@ There is no Russy account, backend or mandatory telemetry.
 real-world interoperability checks are ongoing. Russy has not undergone
 an independent security audit.
 
-[Download version 1.0.0](https://github.com/jagath-sajjan/russy/releases/tag/v1.0.0) ·
-[See the changes](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+[Download v1.0.0](https://github.com/jagath-sajjan/russy/releases/tag/v1.0.0) ·
+[Screenshots](#screenshots) · [What's new](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
-![Russy conversations, communities and member profiles](docs/screenshots/conversation.png)
+[![Russy in dark mode with Spaces, channels, a conversation, an inline image and room members](docs/screenshots/conversation.png)](docs/screenshots/conversation.png)
+
+## Screenshots
+
+These are native macOS windows running Russy with a temporary Matrix test
+account. Select any screenshot to see it at full size.
+
+| Light theme | Message actions |
+| --- | --- |
+| [![A conversation with an unread marker and an inline image in light mode](docs/screenshots/light.png)](docs/screenshots/light.png) | [![Reply, react, edit and copy controls on a selected message](docs/screenshots/actions.png)](docs/screenshots/actions.png) |
+
+| Compact replies | Emoji and skin tones | Offline GIFs |
+| --- | --- | --- |
+| [![A narrow window with the original message above the reply field](docs/screenshots/reply.png)](docs/screenshots/reply.png) | [![Emoji picker with a skin tone selected and a hover hint below the grid](docs/screenshots/emoji-hover.png)](docs/screenshots/emoji-hover.png) | [![Searchable gallery of original Russy GIFs](docs/screenshots/gifs.png)](docs/screenshots/gifs.png) |
+
+[Sign-in](docs/screenshots/login.png) · [Encryption warnings](docs/screenshots/trust.png) ·
+[Key recovery](docs/screenshots/recovery.png) · [Before and after](docs/development/desktop-review.md)
 
 ## Install
 
-Get the archive for your OS and processor from the release page. Check
-its SHA-256 digest against the published `SHA256SUMS` before extracting.
+**Download Russy 1.0.0** for
+[macOS Apple Silicon](https://github.com/jagath-sajjan/russy/releases/download/v1.0.0/Russy-1.0.0-darwin-arm64.zip),
+[Windows x64](https://github.com/jagath-sajjan/russy/releases/download/v1.0.0/Russy-1.0.0-windows-AMD64.zip) or
+[Linux x86-64](https://github.com/jagath-sajjan/russy/releases/download/v1.0.0/Russy-1.0.0-linux-x86_64.tar.gz).
+Check the archive against [SHA256SUMS](https://github.com/jagath-sajjan/russy/releases/download/v1.0.0/SHA256SUMS) before extracting.
 For a local build, use a recent stable Rust toolchain. See the
 [platform prerequisites](docs/development/setup.md) and [security notes](SECURITY.md).
 
@@ -39,11 +58,6 @@ artifact zip first. Release downloads already contain the native archive.
   publisher signature. You can build with Cargo using the MSVC toolchain.
 
 ## Chat
-
-![Russy in dark mode with a community conversation and members](docs/screenshots/conversation.png)
-
-This [native preview and visual review](docs/development/desktop-review.md)
-uses a temporary test server. The installed app opens your Matrix account.
 
 1. Enter the server name from your Matrix ID or a full HTTPS homeserver URL.
    Check the resolved host before choosing browser sign-in or a password.

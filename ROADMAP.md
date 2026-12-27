@@ -16,7 +16,8 @@ security review remain open.
       [View the native builds](https://github.com/jagath-sajjan/russy/actions/runs/52091073623).
 - [x] Use the same Russy mark in the community rail, app icon and packages.
 - [x] Build versioned archives and generate SHA-256 checksums for matching
-      release tags. See [GitHub Releases](https://github.com/jagath-sajjan/russy/releases).
+      release tags. Publish [v1.0.0](https://github.com/jagath-sajjan/russy/releases/tag/v1.0.0)
+      and verify the downloads for all three platforms.
 
 ### Accounts, rooms and sync
 
@@ -54,6 +55,8 @@ security review remain open.
       Expose session management, cross-signing state, backup and recovery.
 - [x] Make typing indicators and automatic Matrix image previews configurable.
       Keep local GIF files and online search separate.
+- [x] Check encrypted chat, attachments, device comparison, backup and
+      recovery with [disposable Synapse accounts](docs/development/desktop-review.md#version-100-acceptance).
 
 ### Native interface and performance
 

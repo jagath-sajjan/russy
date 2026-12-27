@@ -80,12 +80,30 @@ These timings exclude layout, drawing, network latency and input handling.
 They give no estimate of startup time, memory use, frame rate or speedup
 over the previous desktop.
 
+## Version 1.0.0 acceptance
+
+The release passed 62 workspace tests on macOS. The two opt-in tests for
+matrix.org discovery and KLIPY search and playback passed separately.
+The [release workflow](https://github.com/jagath-sajjan/russy/actions/runs/52125028519)
+built all three native packages. All three downloads matched the published
+checksums. The extracted Apple Silicon app opened with Keychain and network
+access deliberately blocked and displayed the locked-session recovery screen.
+
+Two disposable accounts on a local Synapse 1.143.0 server exercised the
+released Matrix service with separate SDK clients. The checks covered
+password login, Space and room creation, invites, joins, permissions,
+typing, receipts, Unicode reactions, replies, edits, redaction and logout.
+The recipient decrypted an encrypted message and reply. File, PNG and GIF
+downloads matched the original bytes. A separate device check exercised
+both rejection and confirmation of a comparison, backup enablement and
+recovery on a third test device. All test stores were temporary.
+
 ## Remaining coverage and limitations
 
-- No personal session or live two-client exchange was used. Password and SSO,
-  credential prompts, device comparison and revocation, real key recovery,
-  federation, upload progress on a slow connection and reconnect behavior
-  still need the [manual acceptance pass](setup.md#manual-acceptance).
+- The local checks used the same SDK on both sides. Browser SSO, OS credential
+  prompts, remote revocation, federation, an independent Matrix client,
+  slow uploads and reconnect behavior still need the
+  [manual acceptance pass](setup.md#manual-acceptance).
 - Windows and Linux, OS appearance switching, screen readers, clipboard
   interoperability, drag-and-drop and physical keyboard traversal need
   platform testing. Scroll anchoring has state tests. Wheel and trackpad
