@@ -189,3 +189,12 @@ cache. In a separate native replay the inline player and full viewer
 changed frames between two screenshots taken 390 ms apart. Paused
 playback, reduced motion and the unopened preview each changed zero
 pixels. This replay used a generated orbit animation on localhost.
+
+### Local GIF picker
+
+The local gallery was rendered in both themes with both pages, keyword
+search, a staged GIF, a reduced-motion preview and a missing bookmark.
+The 369 × 354 logical viewport exposed a hidden pager and overlapping
+attachment details. The compact grid and two-line file label were
+inspected again at that size. The narrow inline animation changed 1,984
+pixels over 390 ms while the unplayed full-width chat poster stayed still.

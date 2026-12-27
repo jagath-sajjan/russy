@@ -58,6 +58,13 @@ Matrix state. See [security notes](../../SECURITY.md) before testing.
   and 192 cached entries. `transfer.rs` limits the page to 20 inline images
   and two concurrent preview tasks. Leaving the page drops unneeded loads.
   Media goes through matrix-service and the SDK. Decoding runs on workers.
+- `gifs.rs` keeps six stills and one moving preview on the current picker
+  page. Two jobs prepare the stills. Hover waits 140 ms before decoding.
+  A page ticket rejects late completions after search, navigation or logout.
+  The pending attachment and preview share one snapshot. `gifs/library.rs`
+  saves the local file paths to `gif-bookmarks.json` in Russy's platform
+  data directory with an atomic replacement. The SDK only receives the
+  chosen file name and bytes after explicit upload.
 - `animation.rs` checks GIF frame metadata before decoding, with limits of
   200 frames, 4,194,304 pixels per frame, 96 million source pixels in total
   and 24 MiB of retained frame data per active animation. Oversized loops

@@ -5,6 +5,7 @@ mod attachments;
 mod composer;
 mod emoji_picker;
 mod explore;
+mod gif_picker;
 mod onboarding;
 mod people;
 mod player;

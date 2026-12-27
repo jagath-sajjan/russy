@@ -95,14 +95,31 @@ impl App {
                 }
             })
             .unwrap_or_default();
-        let info = tip(
-            text(short(&file.filename, 32)).size(LABEL).width(Fill),
+        let compact = self.width < PICKER_WIDTH as f32 || file.gif;
+        let name = short(&file.filename, if compact { 22 } else { 26 });
+        let label = tip(
+            container(
+                text(name)
+                    .size(LABEL)
+                    .wrapping(iced::widget::text::Wrapping::None),
+            )
+            .width(Fill)
+            .clip(true),
             &file.filename,
         );
+        let size = text(size).size(CAPTION).color(p.muted);
+        let details: View = if compact && file.size.is_some() {
+            column![label, size].width(Fill).into()
+        } else {
+            row![container(label).width(Fill), size]
+                .spacing(SM)
+                .align_y(Center)
+                .width(Fill)
+                .into()
+        };
         let card = row![
             leading,
-            container(info).width(Fill),
-            text(size).size(CAPTION).color(p.muted),
+            details,
             action(Icon::Download, "Save as…", save, p)
         ]
         .align_y(Center)
@@ -122,6 +139,15 @@ impl App {
         } else {
             (Icon::Play, "Play GIF")
         };
+        if self.width < PICKER_WIDTH as f32 {
+            return tip(
+                button(container(glyph(icon, p.accent, ICON)).center(HIT))
+                    .style(control(Kind::Soft))
+                    .padding(0)
+                    .on_press(Msg::Transfer(Event::Play(id.clone()))),
+                label,
+            );
+        }
         button(
             row![glyph(icon, p.accent, ICON), text(label).size(CAPTION)]
                 .spacing(XS)
@@ -183,7 +209,7 @@ impl App {
                 .center(Fill),
         )
     }
-    pub(super) fn upload(&self, file: &transfer::Pending) -> View<'_> {
+    pub(super) fn upload<'a>(&'a self, file: &'a transfer::Pending) -> View<'a> {
         let p = self.colors();
         let discard = action(
             Icon::Close,
@@ -212,15 +238,41 @@ impl App {
             }
             return row.into();
         }
-        let name = short(&file.filename(), 38);
-        let status = if let Some(percent) = file.progress {
-            format!("Uploading {name} · {percent}%")
-        } else {
-            format!("Send {name} separately")
+        let filename = file.filename();
+        let name = short(&filename, if self.narrow() { 16 } else { 38 });
+        let status = match file.progress {
+            Some(percent) if self.narrow() => format!("{percent}%"),
+            Some(percent) => format!("Uploading {name} · {percent}%"),
+            None if self.narrow() => short(&name, 10),
+            None => format!("Send {name} separately"),
         };
-        let mut line = row![text(status).size(LABEL).width(Fill)]
-            .align_y(Center)
-            .spacing(SM);
+        let mut line = row![].align_y(Center).spacing(SM);
+        if let Some(preview) = &file.preview {
+            let playing = file.playing && self.menu.is_none() && self.comparison.is_none();
+            let image = player::picture(
+                preview,
+                playing,
+                GIF_SAMPLE_WIDTH,
+                GIF_SAMPLE_HEIGHT,
+                RADIUS,
+            );
+            line = if preview.clip.is_some() {
+                line.push(tip(
+                    button(image)
+                        .padding(0)
+                        .style(control(Kind::Quiet))
+                        .on_press(Msg::Transfer(Event::TogglePreview)),
+                    if playing {
+                        "Pause preview"
+                    } else {
+                        "Play preview"
+                    },
+                ))
+            } else {
+                line.push(tip(image, preview.note.unwrap_or("GIF")))
+            };
+        }
+        line = line.push(container(tip(text(status).size(LABEL), filename)).width(Fill));
         if let Some(progress) = file.progress {
             line = line.push(
                 progress_bar(0.0..=100., progress as f32)

@@ -76,11 +76,21 @@ system emoji font. See [catalog credits](docs/licenses/README.md).
 
 ### Animated GIFs
 
-Drop a GIF in chat or use the attachment button, then confirm **Upload**.
+Open **GIF** in the composer to search 12 original Russy reactions offline.
+Hover to play one, or use Tab and Enter. Selecting a GIF stages a preview
+above the draft. Click the preview to pause or play it. Choose **Upload**
+to send the GIF separately or **×** to discard it. You can also drop a GIF
+in chat or use the attachment button.
+
+**My GIFs → Add** saves up to 128 shortcuts to files you select. Their
+paths are stored in a local, unencrypted list in your OS profile, shared
+across Russy logins on that profile. Removing a shortcut keeps the file.
+If you move a GIF, add it again. Files can be up to 20 MiB.
+
 Use **Play GIF** in the attachment row to play it in place or select the
 image to open the viewer. Only one chat animation plays at a time.
-**Accessibility → Reduce motion** keeps the viewer paused until you
-choose Play. **Privacy and security** controls automatic image previews.
+**Accessibility → Reduce motion** disables hover playback and starts
+the viewer and staged preview paused. **Privacy and security** controls automatic image previews.
 Oversized animations can still be saved with **Save as**.
 
 ### Keyboard
@@ -92,6 +102,7 @@ Use Command on macOS and Ctrl on Windows and Linux.
 | Ctrl / Command + K, then Enter | Find a room in this section and open the first match |
 | Ctrl / Command + F | Search loaded messages by text or sender |
 | Ctrl / Command + E | Open the emoji picker in chat |
+| Ctrl / Command + G | Choose a GIF when attachments are available |
 | Alt + Up / Down | Select the previous or next message |
 | Shift + F10 or Menu | Open actions for the selected message |
 | Ctrl / Command + End | Jump to the latest messages |

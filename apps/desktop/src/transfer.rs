@@ -14,6 +14,7 @@ pub enum Event {
     Paste,
     Text(u64, Option<String>),
     Clipboard(u64, Outcome<Vec<u8>>),
+    TogglePreview,
     Start,
     Cancel,
     Progress(u64, u8),
@@ -56,6 +57,8 @@ impl Images {
 pub struct Pending {
     pub room: String,
     pub data: Upload,
+    pub preview: Option<Preview>,
+    pub playing: bool,
     pub progress: Option<u8>,
     pub error: Option<&'static str>,
 }
@@ -141,6 +144,8 @@ impl App {
                     self.pending_file = Some(Pending {
                         room: self.selected.clone(),
                         data,
+                        preview: None,
+                        playing: false,
                         progress: None,
                         error: None,
                     });
@@ -173,6 +178,17 @@ impl App {
                     .is_some_and(|f| f.progress.is_none()) =>
             {
                 self.pending_file = None
+            }
+            Event::TogglePreview => {
+                if let Some(file) = &mut self.pending_file
+                    && file.room == self.selected
+                    && file.preview.as_ref().is_some_and(|p| p.clip.is_some())
+                {
+                    file.playing = !file.playing;
+                    if file.playing {
+                        self.images.close();
+                    }
+                }
             }
             Event::Start if self.rights.send => {
                 if let (Some(t), Some(f)) = (self.timeline.clone(), self.pending_file.as_mut())
@@ -252,6 +268,9 @@ impl App {
         let Some(client) = self.client.clone() else {
             return Task::none();
         };
+        if let Some(file) = &mut self.pending_file {
+            file.playing = false;
+        }
         if let Some(active) = &mut self.images.active
             && active.id == id
             && !matches!(active.preview, Some(Err(_)))
@@ -358,6 +377,8 @@ fn failed_upload_stays_bound_to_the_original_room() {
         pending_file: Some(Pending {
             room: "first".into(),
             data: Upload::Path("test.png".into()),
+            preview: None,
+            playing: false,
             progress: Some(40),
             error: None,
         }),

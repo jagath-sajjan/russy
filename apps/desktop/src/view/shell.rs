@@ -80,7 +80,7 @@ impl App {
                 .style(|_| surface(iced::Color::BLACK.scale_alpha(0.42), 0.)),
         )
         .on_press(Msg::Dismiss);
-        let width = if matches!(self.menu, Some(Menu::Emoji(_))) {
+        let width = if matches!(self.menu, Some(Menu::Emoji(_) | Menu::Gifs)) {
             PICKER_WIDTH
         } else {
             344
@@ -164,6 +164,7 @@ impl App {
                 }
                 options = options.push(text("Message unavailable."));
             }
+            Menu::Gifs => return list(self.gif_picker()).into(),
             Menu::Emoji(id) => return list(self.picker(id.as_ref())).into(),
             Menu::Remove(id) => {
                 options = options

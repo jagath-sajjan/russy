@@ -2,6 +2,7 @@ mod conversation;
 mod directory;
 mod emoji;
 mod event;
+mod gifs;
 mod room_list;
 mod rooms;
 mod session;
@@ -81,6 +82,7 @@ struct App {
     rooms: Vec<Channel>,
     navigation: room_list::Index,
     emoji: emoji::Picker,
+    gifs: gifs::Picker,
     section: Section,
     filter: String,
     prefs: preferences::Preferences,
@@ -96,6 +98,7 @@ struct App {
     verification: u64,
     avatars: avatars::Cache,
     width: f32,
+    height: f32,
     hidden: bool,
     people: bool,
     menu: Option<Menu>,
@@ -153,6 +156,7 @@ impl App {
     fn reset(&mut self) {
         *self = Self {
             width: self.width,
+            height: self.height,
             prefs: self.prefs,
             zone: self.zone.clone(),
             saving: self.saving,
@@ -186,6 +190,7 @@ impl App {
         self.lines.clear();
         self.history = Default::default();
         self.images = Default::default();
+        self.gifs = Default::default();
         self.secret.clear();
         self.typing.clear();
         self.picked = None;
@@ -252,6 +257,7 @@ impl App {
         let task = self.dispatch(msg);
         // Zoom changes the logical viewport before a native resize arrives.
         if scale != self.prefs.scale() {
+            self.height *= scale / self.prefs.scale();
             self.resize(self.width * scale / self.prefs.scale());
         }
         if save {
@@ -281,9 +287,15 @@ impl App {
 
         let g = self.generation;
         let sid = self.session;
+        let switch_picker = matches!(
+            (&self.menu, &msg),
+            (Some(Menu::Gifs), Msg::Menu(Menu::Emoji(None)))
+                | (Some(Menu::Emoji(None)), Msg::Menu(Menu::Gifs))
+        );
         let modal =
             self.menu.is_some() || self.comparison.is_some() || self.images.viewer().is_some();
         if (modal
+            && !switch_picker
             && matches!(
                 msg,
                 Msg::Quick
@@ -292,7 +304,7 @@ impl App {
                     | Msg::Find
                     | Msg::Latest
                     | Msg::OpenSettings
-                    | Msg::Menu(Menu::Emoji(_))
+                    | Msg::Menu(Menu::Emoji(_) | Menu::Gifs)
                     | Msg::Context
             ))
             || (self.client.is_none() && matches!(msg, Msg::Quick | Msg::Settings(_)))
@@ -320,9 +332,25 @@ impl App {
                 }
             }
             Msg::Step(delta) if self.panel == Panel::Chat => return self.step(delta),
-            Msg::Resize(size) => self.resize(size.width),
+            Msg::Resize(size) => {
+                self.height = size.height;
+                self.resize(size.width);
+            }
             Msg::ToggleNav => self.hidden = !self.hidden,
-            Msg::Menu(Menu::Emoji(target)) => return self.open_emoji(target),
+            Msg::Menu(Menu::Gifs) => return self.open_gifs(),
+            Msg::Gifs(event) => return self.gif_event(event),
+            Msg::Menu(Menu::Emoji(target)) => {
+                if switch_picker {
+                    self.gifs = Default::default();
+                    self.menu = None;
+                }
+                return self.open_emoji(target);
+            }
+            Msg::Back | Msg::Dismiss if matches!(self.menu, Some(Menu::Gifs)) => {
+                self.gifs = Default::default();
+                self.menu = None;
+                return operation::focus("composer");
+            }
             Msg::Emoji(event) => return self.emoji_event(event),
             Msg::Menu(m) => self.menu = Some(m),
             Msg::Back | Msg::Dismiss if matches!(self.menu, Some(Menu::Emoji(_))) => {
@@ -404,6 +432,11 @@ impl App {
             Msg::Counts => self.prefs.hide_counts = !self.prefs.hide_counts,
             Msg::ReduceMotion => {
                 self.prefs.reduce_motion = !self.prefs.reduce_motion;
+                if self.prefs.reduce_motion
+                    && let Some(file) = &mut self.pending_file
+                {
+                    file.playing = false;
+                }
                 if self.prefs.reduce_motion
                     && let Some(active) = &mut self.images.active
                 {

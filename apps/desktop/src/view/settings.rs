@@ -135,7 +135,7 @@ impl App {
                     "Tab and Shift+Tab move between controls. Escape dismisses the current action.",
                     "Ctrl or Command with K finds a room, F searches messages and comma opens settings.",
                     "Alt+Up and Alt+Down select messages. Shift+F10 opens message actions.",
-                    "Ctrl or Command with E opens emoji. Type :smile: or press Tab on a suggestion.",
+                    "Ctrl or Command with E opens emoji and G opens GIFs. Type :smile: or press Tab on a suggestion.",
                 ] {
                     body = body.push(note(hint));
                 }

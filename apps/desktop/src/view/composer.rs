@@ -63,6 +63,8 @@ impl App {
             "Read-only channel"
         } else if self.draft.sending {
             "Sending…"
+        } else if self.width < PICKER_WIDTH as f32 {
+            "Message…"
         } else {
             "Write a message…"
         };
@@ -95,6 +97,9 @@ impl App {
             .key_binding(move |press| {
                 if matches!(press.status, text_editor::Status::Focused { .. })
                     && let Some(msg) = match press.key.as_ref() {
+                        Key::Character("g") if press.modifiers.command() => {
+                            Some(Msg::Menu(Menu::Gifs))
+                        }
                         Key::Character("e") if press.modifiers.command() => {
                             Some(Msg::Menu(Menu::Emoji(None)))
                         }
@@ -153,14 +158,21 @@ impl App {
             editor
         };
         let mut composer = row![].spacing(XS).align_y(Center).padding(SM);
-        if enabled
-            && self.pending_file.is_none()
-            && self.draft.edit.is_none()
-            && self.draft.reply.is_none()
-        {
+        if self.can_attach() {
             composer = composer.push(action(Icon::Clip, "Attach a file", Msg::Attach, p));
         }
         composer = composer.push(editor);
+        if self.can_attach() {
+            composer = composer.push(tip(
+                button(
+                    container(text("GIF").size(CAPTION).font(BOLD).color(p.secondary)).center(HIT),
+                )
+                .padding(0)
+                .style(control(Kind::Quiet))
+                .on_press(Msg::Menu(Menu::Gifs)),
+                "Choose a GIF · Ctrl / ⌘ G",
+            ));
+        }
         if enabled {
             composer = composer.push(action(
                 Icon::Smile,

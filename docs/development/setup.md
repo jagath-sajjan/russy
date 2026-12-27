@@ -128,6 +128,14 @@ Use `emoji-people`, `emoji-tones`, `emoji-insert` and `emoji-suggest` to
 check category paging, skin tone, insertion and completion. Set `TINY=1`
 to exercise the logical space of a minimum window at 130 percent scale.
 
+Use `pack`, `pack-two`, `pack-search`, `pack-preview`, `pack-picked`,
+`pack-paused` and `pack-mine` to test the local GIF picker. The last
+scene substitutes project assets and a missing file for any personal
+bookmarks. The 12 bundled loops are generated entirely from the scenes
+in `apps/desktop/examples/gif_pack/`. To regenerate the tracked assets run
+
+    cargo run --locked -p desktop --example gif_pack
+
 The `gif-play`, `gif-pause`, `gif-viewer`, `gif-reduced` and `gif-poster`
 scenes compare two captures 390 ms apart using an animated loopback
 attachment. Leave the window focused. The first and third scenes expect

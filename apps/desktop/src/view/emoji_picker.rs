@@ -49,13 +49,11 @@ impl App {
         let hand = emojis::get("👋").unwrap();
         let tone = self.prefs.tone;
         let heading = row![
-            text(if id.is_some() {
-                "React with emoji"
+            if id.is_some() {
+                View::from(text("React with emoji").font(BOLD).width(Fill))
             } else {
-                "Emoji"
-            })
-            .font(BOLD)
-            .width(Fill),
+                self.picker_tabs(false)
+            },
             tip(
                 button(
                     row![

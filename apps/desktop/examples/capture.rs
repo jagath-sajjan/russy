@@ -199,6 +199,7 @@ mod desktop {
             app.zone = Some(jiff::tz::TimeZone::system());
             app.security = status.clone();
             app.width = size.width;
+            app.height = size.height;
             app.hidden = small;
             app.prefs.appearance = if light {
                 design::Appearance::Light
@@ -335,6 +336,32 @@ mod desktop {
                         assert!(app.draft.suggestions.is_some());
                         tasks.push(operation::focus("composer"));
                     }
+                    "pack" | "pack-two" | "pack-search" | "pack-preview" | "pack-picked"
+                    | "pack-mine" | "pack-paused" => {
+                        app.prefs.reduce_motion = mode == "pack-paused";
+                        tasks.push(app.update(Msg::Menu(Menu::Gifs)));
+                        let page = app.gifs.version;
+                        let event = match mode.as_str() {
+                            "pack-two" => Some(gifs::Event::Page(1)),
+                            "pack-search" => Some(gifs::Event::Query("rocket".into())),
+                            "pack-picked" | "pack-paused" => Some(gifs::Event::Choose(page, 1)),
+                            "pack-preview" => Some(gifs::Event::Hover(page, 0, true)),
+                            "pack-mine" => {
+                                // Drop the real load task before it can read a personal list.
+                                drop(app.update(Msg::Gifs(gifs::Event::Switch(gifs::Shelf::Mine))));
+                                let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                                    .join("assets/gifs");
+                                let paths = ["launch.gif", "sad.gif", "typing.gif", "missing.gif"]
+                                    .map(|name| root.join(name))
+                                    .to_vec();
+                                Some(gifs::Event::Bookmarks(app.gifs.version, Ok(paths)))
+                            }
+                            _ => None,
+                        };
+                        if let Some(event) = event {
+                            tasks.push(app.update(Msg::Gifs(event)));
+                        }
+                    }
                     "gif-play" | "gif-pause" => {
                         let play = Msg::Transfer(transfer::Event::Play(lines[6].id.clone()));
                         tasks.push(app.update(play.clone()));
@@ -366,8 +393,9 @@ mod desktop {
             let motion = mode
                 .starts_with("gif-")
                 .then_some(matches!(mode.as_str(), "gif-play" | "gif-viewer"));
+            let delay = if mode.starts_with("pack") { 1400 } else { 800 };
             let shot = Task::perform(
-                async { tokio::time::sleep(std::time::Duration::from_millis(800)).await },
+                async move { tokio::time::sleep(std::time::Duration::from_millis(delay)).await },
                 |_| (),
             )
             .then(|_| window::oldest())
@@ -414,9 +442,9 @@ mod desktop {
                     eprintln!("Room switch, selection, message menu and reply draft passed");
                     Task::batch([task, step, context, close, reply, draft])
                 }
-                Msg::RoomsScrolled(_) | Msg::Transfer(transfer::Event::Preview(..)) => {
-                    app.update(msg)
-                }
+                Msg::Gifs(..)
+                | Msg::RoomsScrolled(_)
+                | Msg::Transfer(transfer::Event::Preview(..)) => app.update(msg),
                 _ => Task::none(),
             },
             App::view,

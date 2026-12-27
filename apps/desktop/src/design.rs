@@ -21,6 +21,12 @@ pub const EMOJI: Font = if cfg!(target_os = "macos") {
 };
 pub const PICKER_WIDTH: u32 = 440;
 pub const EMOJI_CELL: u32 = 38;
+pub const GIF_TILE: u32 = 78;
+pub const GIF_TILE_SMALL: u32 = 50;
+pub const GIF_CAPTION_SMALL: u32 = 24;
+pub const SHORT_PICKER: f32 = 480.;
+pub const GIF_SAMPLE_WIDTH: u32 = 76;
+pub const GIF_SAMPLE_HEIGHT: u32 = 48;
 pub const BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..SANS
