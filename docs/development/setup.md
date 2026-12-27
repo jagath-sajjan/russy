@@ -128,6 +128,11 @@ Use `emoji-people`, `emoji-tones`, `emoji-insert` and `emoji-suggest` to
 check category paging, skin tone, insertion and completion. Set `TINY=1`
 to exercise the logical space of a minimum window at 130 percent scale.
 
+The `gif-play`, `gif-pause`, `gif-viewer`, `gif-reduced` and `gif-poster`
+scenes compare two captures 390 ms apart using an animated loopback
+attachment. Leave the window focused. The first and third scenes expect
+movement. The others expect a stable preview.
+
 In PowerShell set environment variables with `$env:SCENE = "keyboard"` and
 remove them after the run with `Remove-Item Env:SCENE`. The flags `LIGHT`,
 `SMALL`, `MEMBERS` and `LOGIN` use presence, so unset the flag to turn it off.

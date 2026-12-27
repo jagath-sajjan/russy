@@ -58,6 +58,12 @@ Matrix state. See [security notes](../../SECURITY.md) before testing.
   and 192 cached entries. `transfer.rs` limits the page to 20 inline images
   and two concurrent preview tasks. Leaving the page drops unneeded loads.
   Media goes through matrix-service and the SDK. Decoding runs on workers.
+- `animation.rs` checks GIF frame metadata before decoding, with limits of
+  200 frames, 4,194,304 pixels per frame, 96 million source pixels in total
+  and 24 MiB of retained frame data per active animation. Oversized loops
+  fall back to a still when possible. The player in `view/player.rs` schedules
+  local redraws no faster than 20 fps and stops scheduling while paused,
+  offscreen or unfocused. No application-wide animation subscription runs.
 - `matrix-service/src/verification.rs` coordinates SDK verification with
   another device of the same account. The UI sends the comparison decision
   through a one-shot channel and reports success only on SDK completion.

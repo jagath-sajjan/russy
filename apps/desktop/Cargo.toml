@@ -12,10 +12,11 @@ gpu = ["iced/wgpu"]
 
 [dependencies]
 emojis = "0.9.1"
+gif = { version = "0.14", default-features = false, features = ["std"] }
 client-core.workspace = true
 matrix-service.workspace = true
 iced = { version = "0.14", default-features = false, features = ["tiny-skia", "advanced", "linux-theme-detection", "tokio", "x11", "wayland", "crisp", "advanced-shaping", "image-without-codecs"] }
-image = { version = "0.25", default-features = false, features = ["png","jpeg","webp"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 matrix-sdk.workspace = true
 tokio.workspace = true
 rfd = "0.17"

@@ -281,6 +281,18 @@ async fn encrypted_image_preview_round_trip() {
     attachment_round_trip("pixel.png", PNG, true).await;
 }
 
+#[tokio::test]
+async fn encrypted_gif_round_trip() {
+    // A two-frame 1x1 animation with alternating black and white pixels.
+    let mut data = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff".to_vec();
+    for pixel in [0x44, 0x4c] {
+        data.extend(b"\x21\xf9\x04\x00\x08\x00\x00\x00\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00");
+        data.extend([2, 2, pixel, 1, 0]);
+    }
+    data.push(0x3b);
+    attachment_round_trip("two-frames.gif", &data, true).await;
+}
+
 async fn attachment_round_trip(name: &str, bytes: &[u8], image: bool) {
     use crate::media;
     use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
@@ -300,7 +312,20 @@ async fn attachment_round_trip(name: &str, bytes: &[u8], image: bool) {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join(name);
     tokio::fs::write(&source, bytes).await.unwrap();
-    media::upload(t.clone(), source).await.unwrap();
+    if media::is_gif(bytes) {
+        media::transfer(
+            t.clone(),
+            media::Upload::Gif {
+                filename: name.into(),
+                bytes: std::sync::Arc::new(bytes.to_vec()),
+            },
+            |_| {},
+        )
+        .await
+        .unwrap();
+    } else {
+        media::upload(t.clone(), source).await.unwrap();
+    }
 
     let requests = server.received_requests().await.unwrap();
     let upload = requests
@@ -333,6 +358,17 @@ async fn attachment_round_trip(name: &str, bytes: &[u8], image: bool) {
     assert_eq!(info.size, Some(bytes.len() as u64));
     assert_eq!(info.filename, name);
     assert_eq!(info.image, image);
+    assert_eq!(info.gif, media::is_gif(bytes));
+    if info.gif {
+        let matrix_sdk::ruma::events::room::message::MessageType::Image(gif) = &content.msgtype
+        else {
+            panic!("GIF must be an m.image")
+        };
+        let meta = gif.info.as_ref().unwrap();
+        assert_eq!(meta.mimetype.as_deref(), Some("image/gif"));
+        assert_eq!(meta.width.map(u64::from), Some(1));
+        assert_eq!(meta.height.map(u64::from), Some(1));
+    }
     if image {
         // Remove the upload-side copy from this ephemeral client. The first
         // preview must fetch ciphertext. Opening it again should use cache.

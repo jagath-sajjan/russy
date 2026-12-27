@@ -74,6 +74,15 @@ Use Up and Down to browse suggestions, Tab or Enter to insert and Escape
 to dismiss. Pasted drafts keep their literal text. Glyphs depend on your
 system emoji font. See [catalog credits](docs/licenses/README.md).
 
+### Animated GIFs
+
+Drop a GIF in chat or use the attachment button, then confirm **Upload**.
+Use **Play GIF** in the attachment row to play it in place or select the
+image to open the viewer. Only one chat animation plays at a time.
+**Accessibility → Reduce motion** keeps the viewer paused until you
+choose Play. **Privacy and security** controls automatic image previews.
+Oversized animations can still be saved with **Save as**.
+
 ### Keyboard
 
 Use Command on macOS and Ctrl on Windows and Linux.
@@ -107,7 +116,7 @@ Use Command on macOS and Ctrl on Windows and Linux.
   estimate or pinned-message browser.
 - Desktop preferences persist on this machine. Drafts stay in memory until
   sign-out or exit. One attachment up to 20 MiB can be pending at a time.
-  Preview support covers PNG, JPEG and WebP. SDK downloads buffer in memory.
+  Preview support covers PNG, JPEG, WebP and GIF. SDK downloads buffer in memory.
 - See [verification and remaining coverage](docs/development/desktop-review.md)
   before using the client with a real account.
 

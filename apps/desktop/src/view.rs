@@ -7,6 +7,7 @@ mod emoji_picker;
 mod explore;
 mod onboarding;
 mod people;
+mod player;
 mod security;
 mod selectable;
 mod settings;

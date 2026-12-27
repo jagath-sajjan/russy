@@ -12,6 +12,7 @@ mod preferences;
 mod security;
 mod transfer;
 use compose::{Draft, Intent};
+mod animation;
 mod avatars;
 mod brand;
 mod design;
@@ -239,6 +240,7 @@ impl App {
                 | Msg::ToggleEnter
                 | Msg::Counts
                 | Msg::Images
+                | Msg::ReduceMotion
                 | Msg::Emoji(emoji::Event::Tone(_))
                 | Msg::TypingPreference
         );
@@ -280,7 +282,7 @@ impl App {
         let g = self.generation;
         let sid = self.session;
         let modal =
-            self.menu.is_some() || self.comparison.is_some() || self.images.viewer.is_some();
+            self.menu.is_some() || self.comparison.is_some() || self.images.viewer().is_some();
         if (modal
             && matches!(
                 msg,
@@ -400,6 +402,14 @@ impl App {
             Msg::Zoom(step) => self.prefs.zoom = (self.prefs.zoom + step).clamp(-1, 3),
             Msg::Density => self.prefs.compact = !self.prefs.compact,
             Msg::Counts => self.prefs.hide_counts = !self.prefs.hide_counts,
+            Msg::ReduceMotion => {
+                self.prefs.reduce_motion = !self.prefs.reduce_motion;
+                if self.prefs.reduce_motion
+                    && let Some(active) = &mut self.images.active
+                {
+                    active.playing = false;
+                }
+            }
             Msg::Images => {
                 self.prefs.no_images = !self.prefs.no_images;
                 if self.prefs.no_images {
@@ -552,7 +562,7 @@ impl App {
                     return self.refresh_trust();
                 }
             }
-            Msg::Back if self.images.viewer.is_some() => self.images.close(),
+            Msg::Back if self.images.viewer().is_some() => self.images.close(),
             Msg::Back if self.menu.is_some() => self.menu = None,
             Msg::Back if self.pending.is_some() => self.pending = None,
             Msg::Back

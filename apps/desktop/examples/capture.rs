@@ -2,6 +2,9 @@
 //! loopback server. Does not open the credential store.
 mod desktop {
     include!("../src/main.rs");
+    mod playback {
+        include!("capture/playback.rs");
+    }
     mod navigation {
         include!("capture/navigation.rs");
     }
@@ -13,6 +16,10 @@ mod desktop {
     use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path_regex};
     async fn scene() -> (MockServer, Client) {
         let server = MockServer::start().await;
+        let animation = std::env::var("SCENE")
+            .ok()
+            .filter(|s| s.starts_with("gif-"))
+            .map(|_| playback::movement());
         Mock::given(path_regex(".*/versions"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"versions":["v1.11"]})))
             .mount(&server)
@@ -74,7 +81,9 @@ mod desktop {
  ].iter().enumerate(){
  let mut content=json!({"msgtype":"m.text","body":body});
  if j==4 {content["m.relates_to"]=json!({"m.in_reply_to":{"event_id":"$m3"}});}
- if j==6 {content=json!({"msgtype":"m.image","body":"Workshop.png","url":"mxc://example.org/workshop","info":{"size":49010,"w":640,"h":320,"mimetype":"image/png"}});}
+ if j==6 {content=if let Some(gif) = &animation {
+     json!({"msgtype":"m.image","body":"Orbit.gif","url":"mxc://example.org/workshop","info":{"size":gif.len(),"w":288,"h":160,"mimetype":"image/gif"}})
+ } else {json!({"msgtype":"m.image","body":"Workshop.png","url":"mxc://example.org/workshop","info":{"size":49010,"w":640,"h":320,"mimetype":"image/png"}})};}
  events.push(json!({"type":"m.room.message","content":content,"sender":format!("@{u}:example.org"),"event_id":format!("$m{j}"),"origin_server_ts":1798257600000_u64+j as u64*60000}));
  }
                 events.push(json!({"type":"m.reaction","content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$m2","key":"👍"}},"sender":"@nina:example.org","event_id":"$react","origin_server_ts":1798258200000_u64}));
@@ -117,7 +126,7 @@ mod desktop {
         )
         .unwrap();
         Mock::given(path_regex(".*/(thumbnail|download)/example.org/workshop"))
-            .respond_with(ResponseTemplate::new(200).set_body_bytes(png))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(animation.unwrap_or(png)))
             .mount(&server)
             .await;
         Mock::given(path_regex(".*/members$"))
@@ -326,6 +335,19 @@ mod desktop {
                         assert!(app.draft.suggestions.is_some());
                         tasks.push(operation::focus("composer"));
                     }
+                    "gif-play" | "gif-pause" => {
+                        let play = Msg::Transfer(transfer::Event::Play(lines[6].id.clone()));
+                        tasks.push(app.update(play.clone()));
+                        if mode == "gif-pause" {
+                            tasks.push(app.update(play));
+                        }
+                    }
+                    "gif-reduced" | "gif-viewer" => {
+                        app.prefs.reduce_motion = mode == "gif-reduced";
+                        tasks.push(
+                            app.update(Msg::Transfer(transfer::Event::Open(lines[6].id.clone()))),
+                        );
+                    }
                     "viewer" => tasks.push(
                         app.update(Msg::Transfer(transfer::Event::Open(lines[6].id.clone()))),
                     ),
@@ -341,6 +363,9 @@ mod desktop {
                 return (app, Task::batch(tasks));
             }
             let path = path.clone();
+            let motion = mode
+                .starts_with("gif-")
+                .then_some(matches!(mode.as_str(), "gif-play" | "gif-viewer"));
             let shot = Task::perform(
                 async { tokio::time::sleep(std::time::Duration::from_millis(800)).await },
                 |_| (),
@@ -357,7 +382,11 @@ mod desktop {
                     image::ColorType::Rgba8,
                 )
                 .unwrap();
-                iced::exit()
+                if let Some(expected) = motion {
+                    playback::compare(s, path.clone(), expected)
+                } else {
+                    iced::exit()
+                }
             });
             tasks.push(shot);
             (app, Task::batch(tasks))

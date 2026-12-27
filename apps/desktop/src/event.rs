@@ -124,6 +124,7 @@ pub(super) enum Msg {
     Density,
     TypingPreference,
     Images,
+    ReduceMotion,
     Counts,
     Preferences(preferences::Preferences),
     Saved(bool),

@@ -1,5 +1,5 @@
 use super::*;
-use iced::widget::{column, image, progress_bar};
+use iced::widget::{column, progress_bar};
 use transfer::Event;
 impl App {
     pub(super) fn attachment<'a>(
@@ -11,21 +11,57 @@ impl App {
         let save = Msg::For(l.id.clone(), Intent::Save);
         let open = Msg::Transfer(Event::Open(l.id.clone()));
         let mut body = column![].spacing(XS);
+        let mut leading = glyph(
+            if file.image { Icon::Photo } else { Icon::File },
+            p.secondary,
+            ICON,
+        );
         if file.image {
             match self.images.previews.get(&l.id) {
-                Some(Some(Ok(h))) => {
-                    let image = image(h.clone())
-                        .width(312)
-                        .height(iced::Shrink)
-                        .content_fit(iced::ContentFit::ScaleDown)
-                        .border_radius(RADIUS);
+                Some(Some(Ok(thumbnail))) => {
+                    let active = self
+                        .images
+                        .active
+                        .as_ref()
+                        .filter(|a| a.id == l.id && self.images.viewer().is_none());
+                    let loaded = active.and_then(|a| a.preview.as_ref());
+                    let preview = loaded.and_then(|r| r.as_ref().ok()).unwrap_or(thumbnail);
+                    let playing = active.is_some_and(|a| a.playing)
+                        && self.menu.is_none()
+                        && self.comparison.is_none();
+                    let picture =
+                        player::picture(preview, playing, iced::Shrink, iced::Shrink, RADIUS);
                     body = body.push(tip(
-                        button(container(image).max_height(212))
+                        button(container(picture).max_width(312).max_height(212))
                             .padding(0)
                             .style(control(Kind::Quiet))
                             .on_press(open),
                         "Open image",
                     ));
+                    if file.gif || thumbnail.gif {
+                        match loaded {
+                            Some(Err(e)) => {
+                                body = body.push(text(*e).size(CAPTION).color(p.warning));
+                                leading = action(
+                                    Icon::Retry,
+                                    "Retry GIF",
+                                    Msg::Transfer(Event::Play(l.id.clone())),
+                                    p,
+                                );
+                            }
+                            Some(Ok(result)) if result.clip.is_none() => {
+                                body = body.push(
+                                    text(result.note.unwrap_or("Still image"))
+                                        .size(CAPTION)
+                                        .color(p.secondary),
+                                );
+                            }
+                            None if active.is_some() => {
+                                leading = text("Loading…").size(CAPTION).color(p.muted).into();
+                            }
+                            _ => leading = self.play_button(&l.id, playing),
+                        }
+                    }
                 }
                 Some(None) => {
                     body = body.push(
@@ -64,11 +100,7 @@ impl App {
             &file.filename,
         );
         let card = row![
-            glyph(
-                if file.image { Icon::Photo } else { Icon::File },
-                p.secondary,
-                ICON
-            ),
+            leading,
             container(info).width(Fill),
             text(size).size(CAPTION).color(p.muted),
             action(Icon::Download, "Save as…", save, p)
@@ -83,35 +115,57 @@ impl App {
         );
         body.into()
     }
-    pub(super) fn viewer<'a>(
-        &'a self,
-        id: &'a ItemId,
-        preview: &'a Option<Outcome<image::Handle>>,
-    ) -> View<'a> {
+    pub(super) fn play_button(&self, id: &ItemId, playing: bool) -> View<'static> {
         let p = self.colors();
+        let (icon, label) = if playing {
+            (Icon::Pause, "Pause GIF")
+        } else {
+            (Icon::Play, "Play GIF")
+        };
+        button(
+            row![glyph(icon, p.accent, ICON), text(label).size(CAPTION)]
+                .spacing(XS)
+                .align_y(Center),
+        )
+        .style(control(Kind::Soft))
+        .padding([XS, SM])
+        .on_press(Msg::Transfer(Event::Play(id.clone())))
+        .into()
+    }
+    pub(super) fn viewer<'a>(&'a self, active: &'a transfer::Active) -> View<'a> {
+        let p = self.colors();
+        let id = &active.id;
+        let preview = &active.preview;
+        let playing = active.playing;
         let name = self
             .lines
             .iter()
             .find(|l| l.id == *id)
             .and_then(|l| l.media.as_ref())
             .map_or("Image", |m| &m.filename);
-        let header = row![
-            text(short(name, 60)).width(Fill),
-            action(
+        let mut header = row![text(short(name, 60)).width(Fill)];
+        if let Some(Ok(media)) = preview {
+            if media.clip.is_some() {
+                header = header.push(self.play_button(id, playing));
+            } else if let Some(note) = media.note {
+                header = header.push(text(note).size(CAPTION).color(p.secondary));
+            }
+        }
+        let header = header
+            .push(action(
                 Icon::Download,
                 "Save as…",
                 Msg::For(id.clone(), Intent::Save),
-                p
-            ),
-            action(
+                p,
+            ))
+            .push(action(
                 Icon::Close,
                 "Close viewer · Esc",
                 Msg::Transfer(Event::Close),
-                p
-            )
-        ]
-        .align_y(Center)
-        .spacing(MD);
+                p,
+            ))
+            .align_y(Center)
+            .spacing(MD);
         let content: View = match preview {
             None => text("Loading original…").into(),
             Some(Err(e)) => column![
@@ -120,11 +174,7 @@ impl App {
             ]
             .spacing(MD)
             .into(),
-            Some(Ok(h)) => image(h.clone())
-                .width(Fill)
-                .height(Fill)
-                .content_fit(iced::ContentFit::ScaleDown)
-                .into(),
+            Some(Ok(h)) => player::picture(h, playing, Fill, Fill, 0.),
         };
         opaque(
             container(column![header, container(content).center(Fill)])

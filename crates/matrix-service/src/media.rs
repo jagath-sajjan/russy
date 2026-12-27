@@ -14,6 +14,7 @@ pub struct Attachment {
     pub filename: String,
     pub size: Option<u64>,
     pub image: bool,
+    pub gif: bool,
 }
 pub fn attachment(msg: &MessageType) -> Option<Attachment> {
     let (name, size) = match msg {
@@ -23,11 +24,22 @@ pub fn attachment(msg: &MessageType) -> Option<Attachment> {
         MessageType::Video(f) => (f.filename(), f.info.as_ref().and_then(|i| i.size)),
         _ => return None,
     };
+    let mime = match msg {
+        MessageType::Image(f) => f.info.as_ref().and_then(|info| info.mimetype.as_deref()),
+        MessageType::File(f) => f.info.as_ref().and_then(|info| info.mimetype.as_deref()),
+        _ => None,
+    };
+    let gif = matches!(msg, MessageType::Image(_) | MessageType::File(_))
+        && (mime.is_some_and(|m| m.eq_ignore_ascii_case("image/gif"))
+            || name
+                .rsplit_once('.')
+                .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("gif")));
     Some(Attachment {
         source: source(msg)?,
         filename: name.to_string(),
         size: size.map(u64::from),
-        image: matches!(msg, MessageType::Image(_)),
+        image: gif || matches!(msg, MessageType::Image(_)),
+        gif,
     })
 }
 
@@ -62,6 +74,10 @@ pub async fn preview(client: matrix_sdk::Client, file: Attachment, full: bool) -
 pub enum Upload {
     Path(PathBuf),
     Png(Arc<Vec<u8>>),
+    Gif {
+        filename: String,
+        bytes: Arc<Vec<u8>>,
+    },
 }
 
 use std::{path::PathBuf, sync::Arc};
@@ -80,7 +96,7 @@ pub fn source(msg: &MessageType) -> Option<MediaSource> {
 pub async fn upload(t: Arc<Timeline>, path: PathBuf) -> Outcome<()> {
     transfer(t, Upload::Path(path), |_| {}).await
 }
-async fn read(path: PathBuf) -> Outcome<(String, Vec<u8>)> {
+pub async fn read(path: PathBuf) -> Outcome<(String, Vec<u8>)> {
     let filename = path
         .file_name()
         .and_then(|f| f.to_str())
@@ -107,9 +123,15 @@ async fn read(path: PathBuf) -> Outcome<(String, Vec<u8>)> {
     Ok((filename, bytes))
 }
 
+pub fn is_gif(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"GIF89a") || bytes.starts_with(b"GIF87a")
+}
+
 fn image_type(bytes: &[u8]) -> Option<mime::Mime> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some(mime::IMAGE_PNG)
+    } else if is_gif(bytes) {
+        Some(mime::IMAGE_GIF)
     } else if bytes.starts_with(&[255, 216, 255]) {
         Some(mime::IMAGE_JPEG)
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
@@ -124,15 +146,31 @@ pub async fn transfer(t: Arc<Timeline>, input: Upload, mut report: impl FnMut(u8
     let (filename, bytes) = match input {
         Upload::Path(path) => read(path).await?,
         Upload::Png(data) => ("Clipboard.png".into(), Arc::unwrap_or_clone(data)),
+        Upload::Gif { filename, bytes } => {
+            if !is_gif(&bytes)
+                || filename.contains(['/', '\\'])
+                || filename.chars().any(char::is_control)
+            {
+                return Err("Invalid GIF attachment.");
+            }
+            (filename, Arc::unwrap_or_clone(bytes))
+        }
     };
     if bytes.len() as u64 > LIMIT {
         return Err("Select a file up to 20 MiB.");
     }
     let size = Some((bytes.len() as u32).into());
     let (kind, info) = if let Some(mime) = image_type(&bytes) {
+        let dimensions = (mime == mime::IMAGE_GIF && bytes.len() >= 10).then(|| {
+            let w = u16::from_le_bytes([bytes[6], bytes[7]]);
+            let h = u16::from_le_bytes([bytes[8], bytes[9]]);
+            (w, h)
+        });
         (
             mime,
             AttachmentInfo::Image(BaseImageInfo {
+                width: dimensions.map(|(w, _)| w.into()),
+                height: dimensions.map(|(_, h)| h.into()),
                 size,
                 ..Default::default()
             }),

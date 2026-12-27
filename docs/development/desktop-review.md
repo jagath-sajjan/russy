@@ -180,3 +180,12 @@ stroke and colors. macOS applies its own appearance treatment. The ICNS
 round-trip included inspection at 16, 32 and 128 px. The Linux package
 layout and ten Windows ICO frames were checked separately on macOS.
 Windows and Linux desktop behavior still needs native testing.
+
+### GIF playback
+
+An encrypted SDK round trip checked the original GIF bytes, MIME type,
+dimensions and the single authenticated fetch after clearing the upload
+cache. In a separate native replay the inline player and full viewer
+changed frames between two screenshots taken 390 ms apart. Paused
+playback, reduced motion and the unopened preview each changed zero
+pixels. This replay used a generated orbit animation on localhost.

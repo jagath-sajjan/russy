@@ -128,13 +128,14 @@ impl App {
                 .align_y(Center);
                 body = body
                     .push(text("Text and interface size").font(BOLD))
-                    .push(size);
+                    .push(size)
+                    .push(toggle("Reduce motion", pref.reduce_motion, Msg::ReduceMotion))
+                    .push(note("GIFs in chat wait for Play. Reduce motion also pauses previews and the image viewer."));
                 for hint in [
                     "Tab and Shift+Tab move between controls. Escape dismisses the current action.",
                     "Ctrl or Command with K finds a room, F searches messages and comma opens settings.",
                     "Alt+Up and Alt+Down select messages. Shift+F10 opens message actions.",
                     "Ctrl or Command with E opens emoji. Type :smile: or press Tab on a suggestion.",
-                    "Russy uses no decorative motion.",
                 ] {
                     body = body.push(note(hint));
                 }

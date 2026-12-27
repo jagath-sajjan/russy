@@ -1,6 +1,7 @@
 //! Media stays inside the SDK's authenticated path. Only decoded, downscaled
 //! handles cross into Iced. At most two image requests are in flight per room.
 use super::*;
+use animation::Preview;
 use iced::{futures::SinkExt, widget::image::Handle};
 use media::Upload;
 use std::{collections::HashMap, path::PathBuf};
@@ -17,7 +18,8 @@ pub enum Event {
     Cancel,
     Progress(u64, u8),
     Complete(u64, Outcome<()>),
-    Preview(u64, ItemId, bool, Outcome<Handle>),
+    Preview(u64, ItemId, bool, Outcome<Preview>),
+    Play(ItemId),
     Open(ItemId),
     Retry(ItemId),
     Close,
@@ -26,16 +28,28 @@ pub enum Event {
 pub struct Images {
     fetching: HashMap<ItemId, iced::task::Handle>,
     full: Option<iced::task::Handle>,
-    pub previews: HashMap<ItemId, Option<Outcome<Handle>>>,
-    pub viewer: Option<(ItemId, Option<Outcome<Handle>>)>,
+    pub previews: HashMap<ItemId, Option<Outcome<Preview>>>,
+    pub active: Option<Active>,
+}
+pub struct Active {
+    pub id: ItemId,
+    pub preview: Option<Outcome<Preview>>,
+    pub playing: bool,
+    viewer: bool,
 }
 impl Images {
+    pub fn viewer(&self) -> Option<&Active> {
+        self.active.as_ref().filter(|a| a.viewer)
+    }
     pub fn clear_previews(&mut self) {
+        if self.viewer().is_none() {
+            self.close();
+        }
         self.previews.clear();
         self.fetching.clear();
     }
     pub fn close(&mut self) {
-        self.viewer = None;
+        self.active = None;
         self.full = None;
     }
 }
@@ -54,6 +68,7 @@ impl Pending {
                 .to_string_lossy()
                 .into_owned(),
             Upload::Png(_) => "Clipboard.png".into(),
+            Upload::Gif { filename, .. } => filename.clone(),
         }
     }
 }
@@ -74,6 +89,14 @@ impl App {
             .filter(|l| l.media.as_ref().is_some_and(|m| m.image))
             .take(THUMBS)
             .collect::<Vec<_>>();
+        if self
+            .images
+            .active
+            .as_ref()
+            .is_some_and(|a| !a.viewer && !active.iter().any(|l| l.id == a.id))
+        {
+            self.images.close();
+        }
         self.images
             .previews
             .retain(|id, _| active.iter().any(|l| l.id == *id));
@@ -194,10 +217,10 @@ impl App {
             }
             Event::Preview(n, id, full, r) if n == g => {
                 if full {
-                    if let Some((target, image)) = &mut self.images.viewer
-                        && *target == id
+                    if let Some(active) = &mut self.images.active
+                        && active.id == id
                     {
-                        *image = Some(r);
+                        active.preview = Some(r);
                         self.images.full = None;
                     }
                 } else if self.images.fetching.remove(&id).is_some() {
@@ -205,20 +228,8 @@ impl App {
                     return self.previews();
                 }
             }
-            Event::Open(id) => {
-                if let Some(file) = self
-                    .lines
-                    .iter()
-                    .find(|l| l.id == id)
-                    .and_then(|l| l.media.clone())
-                    && let Some(client) = self.client.clone()
-                {
-                    self.images.viewer = Some((id.clone(), None));
-                    let (task, handle) = load(client, file, g, id, true).abortable();
-                    self.images.full = Some(handle.abort_on_drop());
-                    return task;
-                }
-            }
+            Event::Open(id) => return self.open_media(id, true),
+            Event::Play(id) => return self.open_media(id, false),
             Event::Retry(id) => {
                 self.images.previews.remove(&id);
                 return self.previews();
@@ -228,20 +239,68 @@ impl App {
         }
         Task::none()
     }
+
+    fn open_media(&mut self, id: ItemId, viewer: bool) -> Task<Msg> {
+        let Some(file) = self
+            .lines
+            .iter()
+            .find(|l| l.id == id)
+            .and_then(|l| l.media.clone())
+        else {
+            return Task::none();
+        };
+        let Some(client) = self.client.clone() else {
+            return Task::none();
+        };
+        if let Some(active) = &mut self.images.active
+            && active.id == id
+            && !matches!(active.preview, Some(Err(_)))
+        {
+            if viewer {
+                active.viewer = true;
+                active.playing = !self.prefs.reduce_motion;
+            } else {
+                active.playing = !active.playing;
+            }
+            return Task::none();
+        }
+        let viewer = viewer || self.images.viewer().is_some();
+        self.images.active = Some(Active {
+            id: id.clone(),
+            preview: None,
+            playing: !viewer || !self.prefs.reduce_motion,
+            viewer,
+        });
+        let (task, handle) = load(client, file, self.generation, id, true).abortable();
+        self.images.full = Some(handle.abort_on_drop());
+        task
+    }
+}
+
+pub async fn prepare(bytes: Arc<Vec<u8>>, full: bool) -> Outcome<Preview> {
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let permit = SLOTS
+        .acquire()
+        .await
+        .map_err(|_| "Image decoder unavailable.")?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        Preview::decode(&bytes, full)
+    })
+    .await
+    .map_err(|_| "Preview unavailable.")?
 }
 
 fn load(client: Client, file: media::Attachment, g: u64, id: ItemId, full: bool) -> Task<Msg> {
     Task::perform(
         async move {
             let bytes = media::preview(client, file, full).await?;
-            tokio::task::spawn_blocking(move || decode(&bytes, full))
-                .await
-                .map_err(|_| "Preview unavailable.")?
+            prepare(Arc::new(bytes), full).await
         },
         move |r| Msg::Transfer(Event::Preview(g, id.clone(), full, r)),
     )
 }
-fn decode(bytes: &[u8], full: bool) -> Outcome<Handle> {
+pub(super) fn decode(bytes: &[u8], full: bool) -> Outcome<Handle> {
     let err = "Unsupported or oversized image.";
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()

@@ -42,7 +42,7 @@ impl App {
             }
         }
         let modal =
-            self.menu.is_some() || self.images.viewer.is_some() || self.comparison.is_some();
+            self.menu.is_some() || self.images.viewer().is_some() || self.comparison.is_some();
         let mut screen = stack![access::background(layout, modal)];
         if !self.notice.is_empty() && !modal {
             let toast = container(
@@ -65,8 +65,8 @@ impl App {
         if let Some(menu) = &self.menu {
             screen = screen.push(self.dialog(self.menu_view(menu)));
         }
-        if let Some((id, preview)) = &self.images.viewer {
-            screen = screen.push(self.viewer(id, preview));
+        if let Some(active) = self.images.viewer() {
+            screen = screen.push(self.viewer(active));
         }
         if let Some(c) = &self.comparison {
             screen = screen.push(self.dialog(self.comparison(c)));

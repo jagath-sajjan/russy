@@ -13,6 +13,7 @@ pub struct Preferences {
     pub no_typing: bool,
     pub hide_counts: bool,
     pub no_images: bool,
+    pub reduce_motion: bool,
     pub zoom: i8,
     pub tone: u8,
 }
