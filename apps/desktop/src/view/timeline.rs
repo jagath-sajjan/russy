@@ -225,11 +225,7 @@ impl App {
             detail = detail.push(selectable::body(d, &l.id, interactive));
         }
         if !l.reactions.is_empty() {
-            detail = detail.push(
-                container(text(&l.reactions).size(LABEL))
-                    .padding([XS, SM])
-                    .style(move |_| surface(p.raised, RADIUS)),
-            );
+            detail = detail.push(self.reaction_badges(l));
         }
         let mut meta = vec![];
         if l.decrypted && !grouped {

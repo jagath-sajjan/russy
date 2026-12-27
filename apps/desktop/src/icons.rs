@@ -9,6 +9,8 @@ pub enum Icon {
     Chat,
     Plus,
     Down,
+    Left,
+    Right,
     Hash,
     Space,
     Search,
@@ -56,6 +58,12 @@ impl Icon {
             };
         }
         match self {
+            Left => {
+                line!(15, 5, 8, 12, 15, 19);
+            }
+            Right => {
+                line!(9, 5, 16, 12, 9, 19);
+            }
             Reply => {
                 line!(10, 5, 3, 12, 10, 19);
                 line!(3, 12, 14, 12);

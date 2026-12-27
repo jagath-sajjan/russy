@@ -1,5 +1,6 @@
 mod conversation;
 mod directory;
+mod emoji;
 mod event;
 mod room_list;
 mod rooms;
@@ -78,6 +79,7 @@ struct App {
     session: u64,
     rooms: Vec<Channel>,
     navigation: room_list::Index,
+    emoji: emoji::Picker,
     section: Section,
     filter: String,
     prefs: preferences::Preferences,
@@ -237,6 +239,7 @@ impl App {
                 | Msg::ToggleEnter
                 | Msg::Counts
                 | Msg::Images
+                | Msg::Emoji(emoji::Event::Tone(_))
                 | Msg::TypingPreference
         );
         let media = matches!(
@@ -287,6 +290,7 @@ impl App {
                     | Msg::Find
                     | Msg::Latest
                     | Msg::OpenSettings
+                    | Msg::Menu(Menu::Emoji(_))
                     | Msg::Context
             ))
             || (self.client.is_none() && matches!(msg, Msg::Quick | Msg::Settings(_)))
@@ -316,7 +320,16 @@ impl App {
             Msg::Step(delta) if self.panel == Panel::Chat => return self.step(delta),
             Msg::Resize(size) => self.resize(size.width),
             Msg::ToggleNav => self.hidden = !self.hidden,
+            Msg::Menu(Menu::Emoji(target)) => return self.open_emoji(target),
+            Msg::Emoji(event) => return self.emoji_event(event),
             Msg::Menu(m) => self.menu = Some(m),
+            Msg::Back | Msg::Dismiss if matches!(self.menu, Some(Menu::Emoji(_))) => {
+                let insert = matches!(self.menu, Some(Menu::Emoji(None)));
+                self.menu = None;
+                if insert {
+                    return operation::focus("composer");
+                }
+            }
             Msg::Dismiss => {
                 self.menu = None;
                 self.notice = "";

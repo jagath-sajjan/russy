@@ -59,6 +59,20 @@ uses a temporary test server. The installed app opens your Matrix account.
    retains your session. Cached history can appear before sync completes.
    Queued messages can be sent after reconnecting or restarting.
 
+### Emoji and reactions
+
+Open the smile button in the composer or choose **Add reaction** on a
+message. Browse the categories, search across them or paste an emoji into
+search. Enter picks the first result on the current page. The hand menu
+changes the preferred skin tone. Quick picks include your recent choices
+until sign-out or exit. Reaction counts are interactive. Select a badge to
+add your reaction or remove your own when your permissions allow it.
+
+Type a shortcode such as `:wave:` after a space or at the start of a line.
+Use Up and Down to browse suggestions, Tab or Enter to insert and Escape
+to dismiss. Pasted drafts keep their literal text. Glyphs depend on your
+system emoji font. See [catalog credits](docs/licenses/README.md).
+
 ### Keyboard
 
 Use Command on macOS and Ctrl on Windows and Linux.
@@ -67,6 +81,7 @@ Use Command on macOS and Ctrl on Windows and Linux.
 | --- | --- |
 | Ctrl / Command + K, then Enter | Find a room in this section and open the first match |
 | Ctrl / Command + F | Search loaded messages by text or sender |
+| Ctrl / Command + E | Open the emoji picker in chat |
 | Alt + Up / Down | Select the previous or next message |
 | Shift + F10 or Menu | Open actions for the selected message |
 | Ctrl / Command + End | Jump to the latest messages |

@@ -158,3 +158,12 @@ and room IDs guarding recycled button state. I inspected the jump, keyboard
 room switch and reply draft, the narrow layout and both themes. A loopback
 SDK test also checks that an idle sync followed by a join and a leave
 produces only the changed entries.
+
+### Emoji and reaction follow-up
+
+The native picker review covered quick picks, people, light-theme heart
+search, six skin tones, cursor completion and insertion. Unicode 18 hand
+signs rendered as boxes on this Mac, so browsing uses Emoji 17 and earlier.
+Glyph coverage still depends on installed fonts. A loopback test checks
+the reaction key including the skin tone, local ownership and the outgoing
+SDK requests for both adding and removing reactions.

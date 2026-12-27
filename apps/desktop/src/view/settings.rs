@@ -133,6 +133,7 @@ impl App {
                     "Tab and Shift+Tab move between controls. Escape dismisses the current action.",
                     "Ctrl or Command with K finds a room, F searches messages and comma opens settings.",
                     "Alt+Up and Alt+Down select messages. Shift+F10 opens message actions.",
+                    "Ctrl or Command with E opens emoji. Type :smile: or press Tab on a suggestion.",
                     "Russy uses no decorative motion.",
                 ] {
                     body = body.push(note(hint));
@@ -171,6 +172,7 @@ impl App {
                     .push(glyph(Icon::Brand, p.accent, 44))
                     .push(text(concat!("Russy ", env!("CARGO_PKG_VERSION"))).font(BOLD))
                     .push(note(description))
+                    .push(note("Emoji names and shortcodes · emojis crate and Unicode data · MIT and Unicode-3.0"))
                     .push(note("Experimental build · GPL-3.0-only"))
                     .push(minor("Copy repository URL", copy));
             }

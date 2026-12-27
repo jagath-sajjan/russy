@@ -105,6 +105,12 @@ On a POSIX shell, for example, run the following commands from the project root.
     SMALL=1 SCENE=reply SHOT=target/reply.png cargo run --locked -p desktop --example capture
     LIGHT=1 SCENE=access SHOT=target/access.png cargo run --locked -p desktop --example capture
     SCENE=keyboard SHOT=target/keyboard.png cargo run --locked -p desktop --example capture
+    SCENE=emoji SHOT=target/emoji.png cargo run --locked -p desktop --example capture
+    LIGHT=1 SMALL=1 SCENE=emoji-search SHOT=target/hearts.png cargo run --locked -p desktop --example capture
+
+Use `emoji-people`, `emoji-tones`, `emoji-insert` and `emoji-suggest` to
+check category paging, skin tone, insertion and completion. Set `TINY=1`
+to exercise the logical space of a minimum window at 130 percent scale.
 
 In PowerShell set environment variables with `$env:SCENE = "keyboard"` and
 remove them after the run with `Remove-Item Env:SCENE`. The flags `LIGHT`,

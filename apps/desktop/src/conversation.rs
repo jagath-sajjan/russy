@@ -145,6 +145,17 @@ impl App {
             Msg::Act(action) => {
                 self.menu = None;
                 self.picked = None;
+                if let Action::React(id, key) = &action {
+                    let removing = self
+                        .lines
+                        .iter()
+                        .find(|l| &l.id == id)
+                        .is_some_and(|l| l.reactions.iter().any(|r| r.key == *key && r.own));
+                    if !self.can_react(id, removing) {
+                        self.notice = "This reaction is unavailable.";
+                        return Task::none();
+                    }
+                }
                 if let Some(t) = self.timeline.clone() {
                     return Task::perform(chat::act(t, action), move |r| Msg::Done(g, r));
                 }

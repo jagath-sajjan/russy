@@ -118,7 +118,7 @@ mod tests {
             edited: false,
             editable: false,
             reply: None,
-            reactions: String::new(),
+            reactions: vec![],
             media: None,
         }
     }

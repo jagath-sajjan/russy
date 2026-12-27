@@ -55,6 +55,10 @@ impl App {
         }
         let send_key = !self.prefs.newline;
         let enabled = self.rights.send && !self.draft.sending;
+        let suggestion = self.draft.suggestions.as_ref().map(|s| s.active);
+        if enabled && let Some(choices) = &self.draft.suggestions {
+            body = body.push(self.suggestions(choices));
+        }
         let placeholder = if !self.rights.send {
             "Read-only channel"
         } else if self.draft.sending {
@@ -91,6 +95,28 @@ impl App {
             .key_binding(move |press| {
                 if matches!(press.status, text_editor::Status::Focused { .. })
                     && let Some(msg) = match press.key.as_ref() {
+                        Key::Character("e") if press.modifiers.command() => {
+                            Some(Msg::Menu(Menu::Emoji(None)))
+                        }
+                        Key::Named(Named::Escape) if suggestion.is_some() => {
+                            Some(Msg::Emoji(emoji::Event::HideSuggestions))
+                        }
+                        Key::Named(Named::Tab | Named::Enter)
+                            if press.modifiers.is_empty() && suggestion.is_some() =>
+                        {
+                            suggestion.map(|i| Msg::Emoji(emoji::Event::Complete(i)))
+                        }
+                        Key::Named(Named::ArrowUp | Named::ArrowDown)
+                            if press.modifiers.is_empty() && suggestion.is_some() =>
+                        {
+                            Some(Msg::Emoji(emoji::Event::Cycle(
+                                if press.key == Key::Named(Named::ArrowUp) {
+                                    -1
+                                } else {
+                                    1
+                                },
+                            )))
+                        }
                         Key::Named(Named::ContextMenu) => Some(Msg::Context),
                         Key::Named(Named::F10) if press.modifiers.shift() => Some(Msg::Context),
                         Key::Named(Named::Tab) => Some(Msg::Tab(press.modifiers.shift())),
@@ -138,7 +164,7 @@ impl App {
         if enabled {
             composer = composer.push(action(
                 Icon::Smile,
-                "Insert emoji",
+                "Insert emoji · Ctrl / ⌘ E",
                 Msg::Menu(Menu::Emoji(None)),
                 p,
             ));

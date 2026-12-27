@@ -9,6 +9,7 @@ pub fn shortcut(event: Event) -> Option<Msg> {
         Key::Named(Named::F10) if modifiers.shift() => Some(Msg::Context),
         Key::Named(Named::Tab) => Some(Msg::Tab(modifiers.shift())),
         Key::Named(Named::Escape) => Some(Msg::Back),
+        Key::Character("e") if modifiers.command() => Some(Msg::Menu(Menu::Emoji(None))),
         Key::Character("k") if modifiers.command() => Some(Msg::Quick),
         Key::Character("f") if modifiers.command() => Some(Msg::Find),
         Key::Character(",") if modifiers.command() => Some(Msg::OpenSettings),

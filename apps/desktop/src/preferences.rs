@@ -14,6 +14,7 @@ pub struct Preferences {
     pub hide_counts: bool,
     pub no_images: bool,
     pub zoom: i8,
+    pub tone: u8,
 }
 impl Preferences {
     pub fn scale(self) -> f32 {

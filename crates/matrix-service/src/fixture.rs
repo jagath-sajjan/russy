@@ -175,7 +175,14 @@ async fn live_changes_deduplicate_and_apply_relations() {
                 assert_eq!(lines.len(), 2);
                 assert!(lines[0].edited);
                 assert_eq!(lines[0].body, "after");
-                assert_eq!(lines[0].reactions, "yes 1");
+                assert_eq!(
+                    lines[0].reactions,
+                    [chat::Reaction {
+                        key: "yes".into(),
+                        count: 1,
+                        own: true
+                    }]
+                );
                 assert_eq!(lines[1].reply.as_deref(), Some("$first"));
                 return;
             }
@@ -375,4 +382,68 @@ async fn own_device_is_never_a_remote_target() {
         .await
         .is_err()
     );
+}
+
+#[tokio::test]
+async fn add_and_remove_a_unicode_reaction() {
+    use crate::{
+        chat::{self, Action},
+        sync::{self, Connection},
+    };
+    let (server, client) = logged_in().await;
+    let key = "👍🏾";
+    sync_response(&server,"one",json!([]),json!([
+        {"event_id":"$hello","sender":"@other:example.org","type":"m.room.message",
+         "origin_server_ts":10,"content":{"msgtype":"m.text","body":"hello"}},
+        {"event_id":"$wave","sender":"@me:example.org","type":"m.reaction","origin_server_ts":11,
+         "content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$hello","key":"👋"}}}
+    ])).await;
+    Mock::given(path_regex(".*/state/m.room.encryption.*"))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .set_body_json(json!({"errcode":"M_NOT_FOUND","error":"unset"})),
+        )
+        .mount(&server)
+        .await;
+    let added = Mock::given(path_regex(".*/send/m.reaction/.*"))
+        .and(wiremock::matchers::body_partial_json(
+            json!({"m.relates_to":{"rel_type":"m.annotation","event_id":"$hello","key":key}}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id":"$added"})))
+        .expect(1)
+        .mount_as_scoped(&server)
+        .await;
+    let removed = Mock::given(path_regex(".*/redact/.*wave/.*"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"event_id":"$removed"})))
+        .expect(1)
+        .mount_as_scoped(&server)
+        .await;
+    let (_, mut rooms) = sync::poll(client, Connection::Starting).await;
+    let t = chat::open(rooms.remove(0).room).await.unwrap();
+    let mut updates = Box::pin(chat::watch(t.clone()).await);
+    let first = updates.next().await.unwrap().remove(0);
+    assert!(first.reactions[0].own);
+    chat::act(t.clone(), Action::React(first.id.clone(), "👋".into()))
+        .await
+        .unwrap();
+    chat::act(t.clone(), Action::React(first.id, key.into()))
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while let Some(lines) = updates.next().await {
+            if lines[0].reactions.len() == 1 && lines[0].reactions[0].key == key {
+                assert!(lines[0].reactions[0].own);
+                return;
+            }
+        }
+        panic!("timeline closed before reactions updated");
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        added.wait_until_satisfied().await;
+        removed.wait_until_satisfied().await;
+    })
+    .await
+    .unwrap();
 }

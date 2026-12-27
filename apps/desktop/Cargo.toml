@@ -11,6 +11,7 @@ default = ["gpu"]
 gpu = ["iced/wgpu"]
 
 [dependencies]
+emojis = "0.9.1"
 client-core.workspace = true
 matrix-service.workspace = true
 iced = { version = "0.14", default-features = false, features = ["tiny-skia", "advanced", "linux-theme-detection", "tokio", "x11", "wayland", "crisp", "advanced-shaping", "image-without-codecs"] }

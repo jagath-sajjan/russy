@@ -80,8 +80,13 @@ impl App {
                 .style(|_| surface(iced::Color::BLACK.scale_alpha(0.42), 0.)),
         )
         .on_press(Msg::Dismiss);
+        let width = if matches!(self.menu, Some(Menu::Emoji(_))) {
+            PICKER_WIDTH
+        } else {
+            344
+        };
         let content = container(opaque(
-            container(body).style(panel).max_width(344).padding(MD),
+            container(body).style(panel).max_width(width).padding(MD),
         ))
         .padding(MD)
         .center(Fill);
@@ -153,7 +158,13 @@ impl App {
                     return self.tools(line, true);
                 }
             }
-            Menu::Emoji(id) => return self.picker(id.as_ref()),
+            Menu::Reactions(id, page) => {
+                if let Some(line) = self.lines.iter().find(|l| &l.id == id) {
+                    return self.reaction_list(line, *page);
+                }
+                options = options.push(text("Message unavailable."));
+            }
+            Menu::Emoji(id) => return list(self.picker(id.as_ref())).into(),
             Menu::Remove(id) => {
                 options = options
                     .push(title("Remove message?"))

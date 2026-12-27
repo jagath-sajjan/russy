@@ -15,6 +15,13 @@ pub enum Delivery {
     Sent,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reaction {
+    pub key: String,
+    pub count: usize,
+    pub own: bool,
+}
+
 #[derive(Clone)]
 pub struct Line {
     pub id: ItemId,
@@ -36,11 +43,11 @@ pub struct Line {
     pub edited: bool,
     pub editable: bool,
     pub reply: Option<String>,
-    pub reactions: String,
+    pub reactions: Vec<Reaction>,
     pub media: Option<crate::media::Attachment>,
 }
 
-fn line(item: &EventTimelineItem) -> Option<Line> {
+fn line(item: &EventTimelineItem, me: &matrix_sdk::ruma::UserId) -> Option<Line> {
     let content = item.content();
     let body = if let Some(msg) = content.as_message() {
         msg.body().to_owned()
@@ -91,9 +98,12 @@ fn line(item: &EventTimelineItem) -> Option<Line> {
         reactions: item
             .reactions()
             .iter()
-            .map(|(key, users)| format!("{key} {}", users.len()))
-            .collect::<Vec<_>>()
-            .join("  "),
+            .map(|(key, users)| Reaction {
+                key: key.clone(),
+                count: users.len(),
+                own: users.contains_key(me),
+            })
+            .collect(),
         sender: item.sender().to_string(),
         body,
         own: item.is_own(),
@@ -125,13 +135,13 @@ pub async fn watch(timeline: Arc<Timeline>) -> impl Stream<Item = Vec<Line>> + u
     futures_util::stream::once(async { Vec::new() })
         .chain(changes.ready_chunks(16))
         .map(move |batches| {
-            let _keep_alive = &timeline;
+            let me = timeline.room().own_user_id();
             for change in batches.into_iter().flatten() {
                 change.apply(&mut items);
             }
             let mut lines = Vec::with_capacity(items.len().min(500));
             for item in items.iter().rev() {
-                if let Some(message) = item.as_event().and_then(line) {
+                if let Some(message) = item.as_event().and_then(|item| line(item, me)) {
                     lines.push(message);
                     if lines.len() == 500 {
                         break;

@@ -12,6 +12,15 @@ pub const SANS: Font = if cfg!(target_os = "macos") {
 } else {
     Font::DEFAULT
 };
+pub const EMOJI: Font = if cfg!(target_os = "macos") {
+    Font::with_name("Apple Color Emoji")
+} else if cfg!(target_os = "windows") {
+    Font::with_name("Segoe UI Emoji")
+} else {
+    Font::with_name("Noto Color Emoji")
+};
+pub const PICKER_WIDTH: u32 = 440;
+pub const EMOJI_CELL: u32 = 38;
 pub const BOLD: Font = Font {
     weight: font::Weight::Bold,
     ..SANS

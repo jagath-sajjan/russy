@@ -3,6 +3,7 @@ use access::button;
 mod actions;
 mod attachments;
 mod composer;
+mod emoji_picker;
 mod explore;
 mod onboarding;
 mod people;

@@ -144,9 +144,12 @@ mod desktop {
             rt.block_on(async { Box::pin(chat::watch(t.clone()).await).next().await.unwrap() });
         let opt = |key: &str| std::env::var_os(key).is_some();
         let path = std::env::var("SHOT").unwrap_or_else(|_| "target/capture.png".into());
-        let small = opt("SMALL");
+        let tiny = opt("TINY");
+        let small = tiny || opt("SMALL");
         let members = opt("MEMBERS");
-        let size = if small {
+        let size = if tiny {
+            Size::new(369., 354.)
+        } else if small {
             Size::new(520., 580.)
         } else if members {
             Size::new(1280., 800.)
@@ -293,7 +296,34 @@ mod desktop {
                     "actions" => app.picked = Some(lines[3].id.clone()),
                     "reply" => tasks.push(app.update(Msg::For(lines[2].id.clone(), Intent::Reply))),
                     "edit" => tasks.push(app.update(Msg::For(lines[3].id.clone(), Intent::Edit))),
-                    "emoji" => app.menu = Some(Menu::Emoji(Some(lines[1].id.clone()))),
+                    "emoji" => tasks.push(app.update(Msg::For(lines[1].id.clone(), Intent::React))),
+                    "emoji-search" | "emoji-people" | "emoji-tones" | "emoji-insert" => {
+                        app.prefs.no_typing = true;
+                        app.prefs.tone = 4;
+                        tasks.push(app.update(Msg::Menu(Menu::Emoji(None))));
+                        let event = match mode.as_str() {
+                            "emoji-search" => emoji::Event::Search("heart".into()),
+                            "emoji-tones" => emoji::Event::ShowTones,
+                            "emoji-insert" => emoji::Event::Choose(emojis::get("👍").unwrap()),
+                            _ => emoji::Event::Category(Some(emojis::Group::PeopleAndBody)),
+                        };
+                        tasks.push(app.update(Msg::Emoji(event)));
+                        if mode == "emoji-insert" {
+                            assert_eq!(app.draft.content.text(), "👍🏾");
+                        }
+                    }
+                    "emoji-suggest" => {
+                        app.prefs.no_typing = true;
+                        for c in "Love it :hea".chars() {
+                            tasks.push(app.update(Msg::Draft(
+                                iced::widget::text_editor::Action::Edit(
+                                    iced::widget::text_editor::Edit::Insert(c),
+                                ),
+                            )));
+                        }
+                        assert!(app.draft.suggestions.is_some());
+                        tasks.push(operation::focus("composer"));
+                    }
                     "viewer" => tasks.push(
                         app.update(Msg::Transfer(transfer::Event::Open(lines[6].id.clone()))),
                     ),

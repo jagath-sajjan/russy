@@ -20,9 +20,11 @@ pub struct Draft {
     pub edit: Option<ItemId>,
     pub sending: bool,
     previous: Option<Content>,
+    pub suggestions: Option<emoji::Suggestions>,
 }
 impl Draft {
     fn cancel(&mut self) {
+        self.suggestions = None;
         self.reply = None;
         self.edit = None;
         if let Some(unsent) = self.previous.take() {
@@ -30,6 +32,7 @@ impl Draft {
         }
     }
     fn finish(&mut self) {
+        self.suggestions = None;
         if self.edit.is_some() {
             self.cancel();
         } else {
@@ -93,7 +96,7 @@ impl App {
                             return iced::clipboard::write(url);
                         }
                     }
-                    Intent::React => self.menu = Some(Menu::Emoji(Some(id))),
+                    Intent::React => return self.open_emoji(Some(id)),
                     Intent::Reply if !self.draft.sending && line.can_reply && self.rights.send => {
                         self.draft.cancel();
                         self.draft.reply = Some(id);
@@ -128,7 +131,14 @@ impl App {
             }
             Msg::Draft(a) if !self.draft.sending && self.rights.send => {
                 let changed = a.is_edit();
+                let typing = matches!(
+                    a,
+                    text_editor::Action::Edit(
+                        text_editor::Edit::Insert(_) | text_editor::Edit::Backspace
+                    )
+                );
                 self.draft.content.perform(a);
+                self.suggest(typing);
                 if !changed || self.prefs.no_typing {
                     return Task::none();
                 }

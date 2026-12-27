@@ -50,6 +50,10 @@ Matrix state. See [security notes](../../SECURITY.md) before testing.
 - `room_list.rs` indexes room IDs, section order and unread counts. Above
   80 rows, the sidebar renders a window with ten rows of overscan on each
   side. Filtering still runs over every room in the chosen section.
+- `emoji.rs` manages the picker, recent choices and cursor-aware completion.
+  The local index in `emoji/catalog.rs` uses Unicode names and shortcodes.
+  The grid builds at most 45 choices per page. Matrix reactions retain their
+  exact key, count and ownership so the SDK can toggle the right annotation.
 - `avatars.rs` maintains a per-session queue with up to four active requests
   and 192 cached entries. `transfer.rs` limits the page to 20 inline images
   and two concurrent preview tasks. Leaving the page drops unneeded loads.

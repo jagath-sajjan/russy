@@ -25,10 +25,12 @@ with tempfile.TemporaryDirectory(dir=target) as temp:
     stage = Path(temp)
     for doc in ["LICENSE", "README.md", "SECURITY.md", "CHANGELOG.md"]:
         shutil.copy(root / doc, stage)
+    shutil.copytree(root / "docs" / "licenses", stage / "licenses")
     if sys.platform == "darwin":
         app = stage / "Russy.app"
         contents = app / "Contents"
         (contents / "MacOS").mkdir(parents=True)
+        shutil.copytree(stage / "licenses", contents / "Resources" / "licenses")
         shutil.copy2(exe, contents / "MacOS" / "Russy")
         info = dict(CFBundleIdentifier="org.russy.desktop", CFBundleName="Russy",
                     CFBundleExecutable="Russy", CFBundlePackageType="APPL",
