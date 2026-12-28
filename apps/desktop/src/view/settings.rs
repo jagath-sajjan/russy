@@ -170,7 +170,7 @@ impl App {
                     "An independent, open-source Matrix desktop client built with Rust and Iced.";
                 let copy = Msg::Copy(env!("CARGO_PKG_REPOSITORY").into());
                 body = body
-                    .push(glyph(Icon::Brand, p.accent, 44))
+                    .push(logo(44))
                     .push(text(concat!("Russy ", env!("CARGO_PKG_VERSION"))).font(BOLD))
                     .push(note(description))
                     .push(note("Emoji names and shortcodes · emojis crate and Unicode data · MIT and Unicode-3.0"))

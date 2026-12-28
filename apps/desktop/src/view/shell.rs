@@ -16,7 +16,7 @@ impl App {
         } else {
             layout = layout.push(self.rail());
             if !self.hidden {
-                layout = layout.push(self.channels(client));
+                layout = layout.push(self.channels(client)).push(vertical_divider());
             }
             if self.hidden || !self.narrow() {
                 let body = match self.panel {
@@ -36,7 +36,9 @@ impl App {
                             .style(move |_| surface(p.chat, 0.)),
                     );
                     if self.people && self.panel == Panel::Chat {
-                        layout = layout.push(container(self.people_panel()).width(PEOPLE));
+                        layout = layout
+                            .push(vertical_divider())
+                            .push(container(self.people_panel()).width(PEOPLE));
                     }
                 }
             }
@@ -241,7 +243,7 @@ impl App {
         let mut name = column![tip(
             text(short(&c.name, if self.narrow() { 14 } else { 28 }))
                 .font(BOLD)
-                .size(BODY),
+                .size(17),
             &c.name
         )]
         .width(Fill);
@@ -253,13 +255,13 @@ impl App {
         }
         let mut head = row![action(Icon::Menu, "Toggle rooms", Msg::ToggleNav, p)]
             .align_y(Center)
-            .spacing(XS);
+            .spacing(6);
         if !self.narrow() {
             head = head.push(if c.avatar.is_some() {
                 self.face(&c.name, &c.id, c.avatar.as_deref(), FACE)
             } else {
-                container(glyph(Icon::Hash, p.muted, 22))
-                    .center_x(32)
+                container(glyph(Icon::Hash, p.muted, 20))
+                    .center_x(22)
                     .into()
             });
         }
@@ -267,7 +269,7 @@ impl App {
         head = head.push(name).push(tip(
             glyph(
                 if encrypted { Icon::Lock } else { Icon::Alert },
-                if encrypted { p.secondary } else { p.warning },
+                if encrypted { p.muted } else { p.warning },
                 ICON,
             ),
             crypto::label(&c.room),

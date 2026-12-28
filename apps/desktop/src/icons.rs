@@ -5,14 +5,12 @@ use tiny_skia::{LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Icon {
-    Brand,
     Chat,
     Plus,
     Down,
     Left,
     Right,
     Hash,
-    Space,
     Search,
     People,
     Settings,
@@ -143,7 +141,6 @@ impl Icon {
                 ring!(8, 9, 1.5);
                 line!(3, 18, 8, 13, 11, 16, 16, 11, 21, 16);
             }
-            Brand => super::brand::mark(&mut path),
             Chat => {
                 line!(8, 18, 3, 21, 3, 7);
                 path.quad_to(3., 4., 6., 4.);
@@ -165,10 +162,6 @@ impl Icon {
                 line!(18, 3, 14, 21);
                 line!(5, 8, 21, 8);
                 line!(3, 16, 19, 16);
-            }
-            Space => {
-                line!(12, 3, 22, 9, 12, 15, 2, 9, 12, 3);
-                line!(2, 15, 12, 21, 22, 15);
             }
             Search => {
                 ring!(10, 10, 7);
@@ -223,11 +216,7 @@ impl Icon {
         paint.set_color_rgba8(ink[0], ink[1], ink[2], ink[3]);
         let mut pixmap = Pixmap::new(72, 72).unwrap();
         let stroke = Stroke {
-            width: if self == Brand {
-                super::brand::STROKE
-            } else {
-                1.85
-            },
+            width: 1.9,
             line_cap: LineCap::Round,
             line_join: LineJoin::Round,
             ..Default::default()

@@ -13,9 +13,9 @@ fn indicator(n: u64, mentions: u64, p: &Tokens) -> View<'static> {
     } else {
         n.to_string()
     };
-    container(text(count).size(12).font(BOLD).color(ink))
+    container(text(count).size(12).font(BOLD).color(p.on_accent))
         .padding([2, 6])
-        .style(move |_| surface(ink.scale_alpha(0.12), MD))
+        .style(move |_| surface(ink, MD))
         .into()
 }
 
@@ -35,7 +35,7 @@ impl App {
             } else {
                 iced::Color::TRANSPARENT
             };
-            let stripe = container(space::vertical().height(if active { 24 } else { 6 }))
+            let stripe = container(space::vertical().height(if active { 28 } else { 6 }))
                 .width(4)
                 .style(move |_| surface(mark, XS));
             let mut face: View = container(icon).center(brand::TILE_SIDE).into();
@@ -48,45 +48,83 @@ impl App {
                 ]
                 .into();
             }
+            let home = section == Section::Home;
+            let background = match section {
+                Section::Home => brand::TILE,
+                Section::Direct => p.direct,
+                Section::Space(_) => p.raised,
+            };
             let nav = button(face)
                 .padding(0)
-                .style(control(if active { Kind::Selected } else { Kind::Quiet }))
+                .style(move |t, status| {
+                    let mut style = control(Kind::Quiet)(t, status);
+                    let idle = status == iced::widget::button::Status::Active;
+                    if idle {
+                        style.background = Some(background.into());
+                    }
+                    style.border.radius = if home || active || !idle {
+                        brand::CORNER.into()
+                    } else {
+                        21.into()
+                    };
+                    style
+                })
                 .on_press(Msg::Section(section));
             tip(
-                row![stripe, nav].spacing(SM).align_y(Center),
+                row![stripe, nav].spacing(7).align_y(Center),
                 format!("{label}  ·  {n} unread"),
             )
         };
         let mut rail = column![
             item(
-                glyph(Icon::Brand, p.accent, brand::MARK_SIDE),
+                logo(brand::MARK_SIDE).into(),
                 Section::Home,
                 "Russy home",
                 self.navigation.home
             ),
-            item(
-                glyph(Icon::Chat, p.secondary, 23),
-                Section::Direct,
-                "Direct messages",
-                self.navigation.direct
-            ),
-            container(divider()).padding([XS, LG]).width(RAIL)
+            container(divider()).padding([0, 18]).width(RAIL)
         ]
-        .spacing(SM);
+        .spacing(13);
         for &(index, counts) in &self.navigation.spaces {
             let c = &self.rooms[index];
+            let section = Section::Space(c.id.clone());
+            let radius = if self.section == section {
+                brand::CORNER
+            } else {
+                21.
+            };
             rail = rail.push(item(
-                self.face(&c.name, &c.id, c.avatar.as_deref(), FACE),
-                Section::Space(c.id.clone()),
+                self.rounded_face(
+                    &c.name,
+                    &c.id,
+                    c.avatar.as_deref(),
+                    brand::TILE_SIDE,
+                    radius,
+                ),
+                section,
                 &c.name,
                 counts,
             ));
         }
+        rail = rail.push(item(
+            glyph(Icon::Chat, p.on_direct, 20),
+            Section::Direct,
+            "Direct messages",
+            self.navigation.direct,
+        ));
         rail = rail.push(
             container(tip(
-                button(container(glyph(Icon::Plus, p.accent, 22)).center(brand::TILE_SIDE))
+                button(container(glyph(Icon::Plus, p.muted, 20)).center(brand::TILE_SIDE))
                     .padding(0)
-                    .style(control(Kind::Soft))
+                    .style(|t, status| {
+                        let mut style = control(Kind::Soft)(t, status);
+                        style.border.radius = if status == iced::widget::button::Status::Active {
+                            21.into()
+                        } else {
+                            brand::CORNER.into()
+                        };
+                        style
+                    })
                     .on_press(Msg::Show(Panel::Explore)),
                 "Join or create a room or Space",
             ))
@@ -109,42 +147,60 @@ impl App {
             } else {
                 "Direct messages"
             });
-        let icon = if let Some(r) = parent {
-            self.face(name, &r.id, r.avatar.as_deref(), 26)
-        } else {
-            glyph(
-                if self.section == Section::Home {
-                    Icon::Space
-                } else {
-                    Icon::Chat
-                },
-                p.accent,
-                20,
-            )
-        };
         let heading = tip(
             button(
                 row![
-                    icon,
-                    text(short(name, 19)).font(BOLD).size(BODY).width(Fill),
-                    glyph(Icon::Down, p.secondary, ICON)
+                    text(short(name, 16))
+                        .font(BOLD)
+                        .size(17)
+                        .color(p.text)
+                        .width(Fill),
+                    glyph(Icon::Down, p.muted, 16)
                 ]
                 .spacing(SM)
                 .align_y(Center),
             )
-            .padding(MD)
+            .padding([SM, LG])
             .width(Fill)
             .style(control(Kind::Quiet))
             .on_press(Msg::Menu(Menu::Community)),
             name,
         );
-        let search = text_input("Find a room…", &self.filter)
+        let shortcut = if cfg!(target_os = "macos") {
+            "⌘ K"
+        } else {
+            "Ctrl K"
+        };
+        let search = text_input("Find room", &self.filter)
             .id("filter")
-            .style(input)
+            .style(|t, status| {
+                let mut style = input(t, status);
+                style.background = tokens(t).search.into();
+                if matches!(status, text_input::Status::Active) {
+                    style.border.color = iced::Color::TRANSPARENT;
+                }
+                style
+            })
             .size(LABEL)
-            .padding([SM, MD])
+            .padding(iced::Padding {
+                left: 31.,
+                right: 45.,
+                top: SM,
+                bottom: SM,
+            })
             .on_input(Msg::Filter)
             .on_submit(Msg::First);
+        let search = stack![
+            search,
+            row![
+                glyph(Icon::Search, p.muted, 16),
+                space::horizontal(),
+                text(shortcut).size(12).color(p.muted)
+            ]
+            .padding([0, 9])
+            .height(Fill)
+            .align_y(Center)
+        ];
         let rows = &self.navigation.rows;
         let range = self.navigation.window.range(rows.len());
         // Use a regular column for mixed heading and channel widget types.
@@ -155,8 +211,8 @@ impl App {
             .padding(iced::Padding {
                 top: SM + range.start as f32 * ROW_STEP,
                 bottom: SM + (rows.len() - range.end) as f32 * ROW_STEP,
-                left: SM,
-                right: SM,
+                left: 10.,
+                right: 10.,
             });
         if rows.is_empty() {
             body = body
@@ -185,8 +241,8 @@ impl App {
                     body = body.push(
                         container(
                             row![
-                                text(title)
-                                    .size(CAPTION)
+                                text(title.to_uppercase())
+                                    .size(12)
                                     .font(BOLD)
                                     .color(p.muted)
                                     .width(Fill),
@@ -201,26 +257,24 @@ impl App {
                 Row::Room(index) => {
                     let c = &self.rooms[index];
                     let selected = c.id == self.selected;
-                    let ink = if selected {
-                        p.accent
-                    } else if c.unread > 0 {
-                        p.text
-                    } else {
-                        p.secondary
-                    };
                     let icon = if c.direct || c.avatar.is_some() || c.space {
                         self.face(&c.name, &c.id, c.avatar.as_deref(), 24)
                     } else {
-                        container(glyph(Icon::Hash, ink, ICON)).center_x(24).into()
+                        glyph(Icon::Hash, if selected { p.accent } else { p.muted }, ICON)
                     };
-                    let label = text(short(&c.name, 21))
+                    let label = text(short(&c.name, 17))
                         .size(15)
-                        .color(if selected { p.text } else { ink })
-                        .font(if c.unread > 0 { BOLD } else { SANS })
+                        .color(if selected || c.unread > 0 {
+                            p.text
+                        } else {
+                            p.secondary
+                        })
+                        .font(if selected || c.unread > 0 { BOLD } else { SANS })
+                        .wrapping(text::Wrapping::None)
                         .width(Fill);
                     let line = row![
                         icon,
-                        label,
+                        container(label).width(Fill).clip(true),
                         indicator(
                             if self.prefs.hide_counts { 0 } else { c.unread },
                             c.mentions,
@@ -263,20 +317,37 @@ impl App {
             Connection::Retry(_) => ("Reconnecting…", p.warning),
             _ => ("Syncing…", p.muted),
         };
+        let dot = container(space::horizontal())
+            .width(13)
+            .height(13)
+            .style(move |_| {
+                surface(ink, 7.).border(iced::Border::default().rounded(7).width(2).color(p.side))
+            });
+        let portrait = stack![
+            self.face(name, id, self.account.avatar.as_deref(), 33),
+            container(dot).align_bottom(Fill).align_right(Fill)
+        ];
         let account = button(
             row![
-                self.face(name, id, self.account.avatar.as_deref(), FACE),
+                portrait,
                 column![
-                    text(short(name, 15)).size(LABEL).font(BOLD),
-                    text(status).size(CAPTION).color(ink)
+                    container(
+                        text(short(name, 13))
+                            .size(15)
+                            .color(p.text)
+                            .font(BOLD)
+                            .wrapping(text::Wrapping::None)
+                    )
+                    .width(Fill)
+                    .clip(true),
+                    text(status).size(12).color(p.muted)
                 ]
-                .width(Fill),
-                glyph(Icon::Down, p.secondary, 14)
+                .width(Fill)
             ]
-            .spacing(MD)
+            .spacing(SM)
             .align_y(Center),
         )
-        .padding(MD)
+        .padding([SM, XS])
         .width(Fill)
         .style(control(Kind::Quiet))
         .on_press(Msg::Menu(Menu::Account));

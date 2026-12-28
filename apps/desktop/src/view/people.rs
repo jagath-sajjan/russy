@@ -4,7 +4,11 @@ impl App {
     pub(super) fn people_panel(&self) -> View<'_> {
         let p = self.colors();
         let heading = row![
-            text("Members").font(BOLD).width(Fill),
+            text("MEMBERS")
+                .font(BOLD)
+                .size(12)
+                .color(p.muted)
+                .width(Fill),
             action(Icon::Retry, "Refresh members", Msg::Members, p),
             action(Icon::Close, "Close members", Msg::TogglePeople, p)
         ]
@@ -27,9 +31,9 @@ impl App {
                 if total > 200 {
                     break;
                 }
-                let face = self.face(&person.name, &person.id, person.avatar.as_deref(), 32);
+                let face = self.face(&person.name, &person.id, person.avatar.as_deref(), 33);
                 let label = column![
-                    text(short(&person.name, 18)).size(LABEL),
+                    text(short(&person.name, 16)).size(15).color(p.message),
                     text(if person.invited {
                         "Invited"
                     } else {
@@ -39,8 +43,8 @@ impl App {
                     .color(p.muted)
                 ]
                 .width(Fill);
-                let button = button(row![face, label].spacing(SM).align_y(Center))
-                    .padding([XS, SM])
+                let button = button(row![face, label].spacing(11).align_y(Center))
+                    .padding([6, 10])
                     .width(Fill)
                     .style(control(Kind::Quiet))
                     .on_press(Msg::Profile(Some(person.id.clone())));

@@ -114,7 +114,7 @@ pub(super) fn measure(
     )
     .subscription(|_| window::frames().map(Event::Frame))
     .window_size(size)
-    .default_font(design::SANS)
+    .settings(design::typography())
     .theme(move |_: &Run| design::theme(light))
     .run()
 }

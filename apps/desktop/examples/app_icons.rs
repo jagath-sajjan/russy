@@ -5,7 +5,7 @@ mod brand;
 
 use image::{ImageEncoder, codecs::png::PngEncoder};
 use std::{fs, io, path::Path};
-use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
 
 fn png(side: u32, dock: bool) -> Vec<u8> {
     // Leave space around the macOS tile so it aligns with other Dock icons.
@@ -38,33 +38,26 @@ fn png(side: u32, dock: bool) -> Vec<u8> {
         transform,
         None,
     );
-    let mut mark = PathBuilder::new();
-    brand::mark(&mut mark);
-    let [red, green, blue, _] = brand::INK.into_rgba8();
-    paint.set_color_rgba8(red, green, blue, 255);
-    let size = brand::MARK_SIDE as f32;
-    let factor = scale * size / 24.;
-    let offset = border + scale * (tile - size) / 2.;
-    bitmap.stroke_path(
-        &mark.finish().unwrap(),
-        &paint,
-        &Stroke {
-            width: brand::STROKE,
-            line_cap: LineCap::Round,
-            line_join: LineJoin::Round,
-            ..Default::default()
-        },
-        Transform::from_row(factor, 0., 0., factor, offset, offset),
-        None,
-    );
     let mut pixels = Vec::with_capacity(bitmap.data().len());
     for px in bitmap.pixels() {
         let color = px.demultiply();
         pixels.extend([color.red(), color.green(), color.blue(), color.alpha()]);
     }
+    let mut tile = image::RgbaImage::from_raw(side, side, pixels).unwrap();
+    let size = (scale * brand::MARK_SIDE as f32).round() as u32;
+    let mark = image::load_from_memory(brand::MARK)
+        .unwrap()
+        .resize(size, size, image::imageops::FilterType::Lanczos3)
+        .into_rgba8();
+    image::imageops::overlay(
+        &mut tile,
+        &mark,
+        ((side - mark.width()) / 2).into(),
+        ((side - mark.height()) / 2).into(),
+    );
     let mut bytes = vec![];
     PngEncoder::new(&mut bytes)
-        .write_image(&pixels, side, side, image::ExtendedColorType::Rgba8)
+        .write_image(&tile, side, side, image::ExtendedColorType::Rgba8)
         .unwrap();
     bytes
 }

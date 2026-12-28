@@ -60,21 +60,24 @@ impl App {
             body = body.push(self.suggestions(choices));
         }
         let placeholder = if !self.rights.send {
-            "Read-only channel"
+            "Read-only channel".into()
         } else if self.draft.sending {
-            "Sending…"
+            "Sending…".into()
         } else if self.width < PICKER_WIDTH as f32 {
-            "Message…"
+            "Message…".into()
+        } else if let Some(room) = self.current() {
+            let sign = if room.direct { "" } else { "#" };
+            format!("Message {sign}{}", short(&room.name, 36))
         } else {
-            "Write a message…"
+            "Write a message…".into()
         };
         let editor = text_editor(&self.draft.content)
             .id("composer")
             .placeholder(placeholder)
-            .padding([SM, XS])
+            .padding([6, 4])
             .height(iced::Shrink)
             .max_height(135)
-            .size(BODY)
+            .size(15)
             .font(SANS)
             .style(|t, status| {
                 let p = tokens(t);
@@ -89,7 +92,7 @@ impl App {
                         } else {
                             iced::Color::TRANSPARENT
                         }),
-                    placeholder: p.muted,
+                    placeholder: p.secondary,
                     value: p.text,
                     selection: p.accent.scale_alpha(0.3),
                 }
@@ -157,19 +160,17 @@ impl App {
         } else {
             editor
         };
-        let mut composer = row![].spacing(XS).align_y(Center).padding(SM);
+        let mut composer = row![].spacing(XS).align_y(Center).padding([9, 10]);
         if self.can_attach() {
             composer = composer.push(action(Icon::Clip, "Attach a file", Msg::Attach, p));
         }
         composer = composer.push(editor);
         if self.can_attach() {
             composer = composer.push(tip(
-                button(
-                    container(text("GIF").size(CAPTION).font(BOLD).color(p.secondary)).center(HIT),
-                )
-                .padding(0)
-                .style(control(Kind::Quiet))
-                .on_press(Msg::Menu(Menu::Gifs)),
+                button(container(text("GIF").size(CAPTION).font(BOLD).color(p.muted)).center(HIT))
+                    .padding(0)
+                    .style(control(Kind::Quiet))
+                    .on_press(Msg::Menu(Menu::Gifs)),
                 "Choose a GIF · Ctrl / ⌘ G",
             ));
         }
@@ -190,13 +191,19 @@ impl App {
                     } else {
                         Icon::Send
                     },
-                    if ready { p.on_accent } else { p.disabled },
-                    ICON,
+                    if enabled { p.accent } else { p.disabled },
+                    20,
                 ))
                 .center(HIT),
             )
             .padding(0)
-            .style(control(Kind::Primary))
+            .style(|t, status| {
+                let mut style = control(Kind::Quiet)(t, status);
+                if status == iced::widget::button::Status::Disabled {
+                    style.background = None;
+                }
+                style
+            })
             .on_press_maybe(ready.then_some(Msg::Send)),
             if self.draft.sending {
                 "Sending…"
@@ -206,7 +213,16 @@ impl App {
                 "Send · Ctrl / ⌘ + Enter"
             },
         );
-        body = body.push(container(composer.push(send)).style(move |_| surface(p.raised, MD)));
-        container(body).padding([SM, LG]).into()
+        body = body.push(container(composer.push(send)).style(move |_| {
+            surface(p.composer, 13.).border(
+                iced::Border::default()
+                    .width(1)
+                    .rounded(13)
+                    .color(p.composer_line),
+            )
+        }));
+        container(body)
+            .padding(iced::Padding::new(LG).top(SM))
+            .into()
     }
 }

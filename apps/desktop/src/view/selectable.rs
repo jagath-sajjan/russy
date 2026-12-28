@@ -83,7 +83,11 @@ pub fn body<'a>(d: &'a history::Display, id: &'a ItemId, interactive: bool) -> V
     // transparent editor supplies hit testing and paints only the selection.
     let paragraph = text(&d.body)
         .font(SANS)
-        .size(BODY)
+        .size(15.36)
+        .line_height(text::LineHeight::Relative(1.43))
+        .style(|t| text::Style {
+            color: Some(tokens(t).message),
+        })
         .width(Fill)
         .wrapping(text::Wrapping::WordOrGlyph);
     if !interactive {
@@ -96,7 +100,8 @@ pub fn body<'a>(d: &'a history::Display, id: &'a ItemId, interactive: bool) -> V
         .height(iced::Shrink)
         .padding(0)
         .font(SANS)
-        .size(BODY)
+        .size(15.36)
+        .line_height(text::LineHeight::Relative(1.43))
         .wrapping(text::Wrapping::WordOrGlyph)
         .on_action(move |a| Msg::SelectText(id.clone(), a))
         .key_binding(|press| {

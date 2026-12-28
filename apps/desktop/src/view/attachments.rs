@@ -59,7 +59,7 @@ impl App {
                 iced::Shrink,
                 RADIUS,
             ))
-            .max_width(312)
+            .max_width(320)
             .max_height(212);
             card = card.push(tip(
                 button(picture)
@@ -148,9 +148,9 @@ impl App {
                         && self.menu.is_none()
                         && self.comparison.is_none();
                     let picture =
-                        player::picture(preview, playing, iced::Shrink, iced::Shrink, RADIUS);
+                        player::picture(preview, playing, iced::Shrink, iced::Shrink, 11.);
                     body = body.push(tip(
-                        button(container(picture).max_width(312).max_height(212))
+                        button(container(picture).max_width(320).max_height(212))
                             .padding(0)
                             .style(control(Kind::Quiet))
                             .on_press(open),

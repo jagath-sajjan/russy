@@ -150,18 +150,15 @@ impl App {
         } else {
             let name = tip(
                 text(short(&l.name, 42))
-                    .size(15)
+                    .size(15.44)
                     .font(BOLD)
-                    .color(if l.own { p.accent } else { p.text }),
+                    .color(p.senders[portrait_index(&l.sender)]),
                 &l.sender,
             );
             detail = detail.push(
-                row![
-                    name,
-                    tip(text(&d.time).size(CAPTION).color(p.muted), &d.full)
-                ]
-                .spacing(SM)
-                .align_y(Center),
+                row![name, tip(text(&d.time).size(12).color(p.muted), &d.full)]
+                    .spacing(SM)
+                    .align_y(Center),
             );
             tip(
                 self.face(&l.name, &l.sender, l.avatar.as_deref(), FACE),
@@ -227,7 +224,8 @@ impl App {
             detail = detail.push(selectable::body(d, &l.id, interactive));
         }
         if !l.reactions.is_empty() {
-            detail = detail.push(self.reaction_badges(l));
+            detail = detail
+                .push(container(self.reaction_badges(l)).padding(iced::Padding::default().top(5)));
         }
         let mut meta = vec![];
         if l.decrypted && !grouped {
@@ -261,14 +259,14 @@ impl App {
         } else if self.prefs.compact {
             XS
         } else {
-            MD
+            18.
         };
         let avatar: View = if grouped {
             hover(space::horizontal().width(FACE), gutter)
         } else {
             gutter
         };
-        let content = row![avatar, detail].spacing(MD);
+        let content = row![avatar, detail].spacing(13);
         let region = container(content)
             .padding(iced::Padding {
                 top: padding,

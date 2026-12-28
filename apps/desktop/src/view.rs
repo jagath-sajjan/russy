@@ -60,7 +60,7 @@ impl App {
         let Some(c) = self.current() else {
             return container(
                 column![
-                    glyph(Icon::Brand, p.accent, 44),
+                    logo(44),
                     title("Your conversations"),
                     text("Choose a room or find a community.")
                         .size(LABEL)

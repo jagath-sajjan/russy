@@ -113,11 +113,17 @@ impl App {
         ]
         .align_y(Center)
         .spacing(XS);
+        let (background, outline) = if reaction.own {
+            (p.own_reaction, p.own_reaction_line)
+        } else {
+            (p.reaction, p.reaction_line)
+        };
+        let border = iced::Border::default().width(1).rounded(10).color(outline);
         if !can_change {
             return tip(
                 container(content)
                     .padding([XS, SM])
-                    .style(move |_| surface(p.raised, RADIUS)),
+                    .style(move |_| surface(background, 10.).border(border)),
                 name,
             );
         }
@@ -130,18 +136,21 @@ impl App {
             button(content)
                 .key(key)
                 .padding([XS, SM])
-                .style(control(if reaction.own {
-                    Kind::Selected
-                } else {
-                    Kind::Soft
-                }))
+                .style(move |t, status| {
+                    let mut style = control(Kind::Quiet)(t, status);
+                    if status == iced::widget::button::Status::Active {
+                        style.background = Some(background.into());
+                    }
+                    style.border = border;
+                    style
+                })
                 .on_press(Msg::Act(Action::React(line.id.clone(), key.clone()))),
             format!("{action} · {name}"),
         )
     }
 
     pub(super) fn reaction_badges<'a>(&self, line: &'a Line) -> View<'a> {
-        let mut badges = Row::new().spacing(XS);
+        let mut badges = Row::new().spacing(7);
         for reaction in line.reactions.iter().take(BADGES) {
             badges = badges.push(self.reaction(line, reaction));
         }

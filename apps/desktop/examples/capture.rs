@@ -483,7 +483,7 @@ mod desktop {
             pointer::view,
         )
         .window_size(size)
-        .default_font(design::SANS)
+        .settings(design::typography())
         .theme(move |_: &App| design::theme(light))
         .run()
     }

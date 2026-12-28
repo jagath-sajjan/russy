@@ -40,7 +40,7 @@ fn main() -> iced::Result {
         .title("Russy")
         .window(launcher::settings())
         .centered()
-        .default_font(design::SANS)
+        .settings(design::typography())
         .theme(|s: &App| design::theme(s.prefs.appearance.resolve(s.system)))
         .scale_factor(|s: &App| s.prefs.scale())
         .subscription(|_| {

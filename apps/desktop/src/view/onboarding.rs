@@ -1,5 +1,14 @@
 use super::*;
-use iced::widget::column;
+use iced::widget::{column, image};
+use std::sync::LazyLock;
+
+static MEADOW: LazyLock<image::Handle> = LazyLock::new(|| {
+    image::Handle::from_bytes(include_bytes!("../../assets/meadow.webp").as_slice())
+});
+static MIDNIGHT: LazyLock<image::Handle> = LazyLock::new(|| {
+    image::Handle::from_bytes(include_bytes!("../../assets/midnight.webp").as_slice())
+});
+
 fn primary(label: &str, msg: Option<Msg>) -> View<'_> {
     button(text(label).width(Fill).center().font(BOLD).size(15))
         .padding(MD)
@@ -12,12 +21,10 @@ impl App {
     pub(super) fn login_view(&self) -> View<'_> {
         let p = self.colors();
         let brand = row![
-            container(glyph(Icon::Brand, p.on_accent, 30))
-                .center(46)
-                .style(move |_| surface(p.accent, MD)),
-            text("Russy").font(BOLD).size(26)
+            logo(44).rotation(iced::Radians(-6_f32.to_radians())),
+            text("Russy").font(WORDMARK).size(34)
         ]
-        .spacing(MD)
+        .spacing(9)
         .align_y(Center);
         let mut form = column![brand, space::vertical().height(SM)].spacing(MD);
         if self.busy {
@@ -129,7 +136,18 @@ impl App {
         )
         .padding(MD)
         .center_x(Fill);
-        let page = container(list(content)).center(Fill);
+        let scene = if self.prefs.appearance.resolve(self.system) {
+            MEADOW.clone()
+        } else {
+            MIDNIGHT.clone()
+        };
+        let page = stack![
+            image(scene)
+                .width(Fill)
+                .height(Fill)
+                .content_fit(iced::ContentFit::Cover),
+            container(list(content)).center(Fill)
+        ];
         if let Some(menu) = &self.menu {
             stack![
                 access::background(page, true),
