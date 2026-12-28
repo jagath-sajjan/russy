@@ -1,4 +1,4 @@
-# Russy
+# <img src="docs/screenshots/macos-icon.png" alt="" width="44"> Russy
 
 Russy is a native desktop Matrix client for community chat, built with Rust
 2024, Iced, Tokio and the official Matrix Rust SDK. Bring your own homeserver.
@@ -15,8 +15,8 @@ an independent security audit.
 
 ## Screenshots
 
-These are native macOS windows running Russy with a temporary Matrix test
-account. Select any screenshot to see it at full size.
+These screenshots show the current `main` build on macOS with a temporary
+Matrix test account. Select an image to see it at full size.
 
 | Light theme | Message actions |
 | --- | --- |
@@ -26,7 +26,11 @@ account. Select any screenshot to see it at full size.
 | --- | --- | --- |
 | [![A narrow window with the original message above the reply field](docs/screenshots/reply.png)](docs/screenshots/reply.png) | [![Emoji picker with a skin tone selected and a hover hint below the grid](docs/screenshots/emoji-hover.png)](docs/screenshots/emoji-hover.png) | [![Searchable gallery of original Russy GIFs](docs/screenshots/gifs.png)](docs/screenshots/gifs.png) |
 
-[Sign-in](docs/screenshots/login.png) · [Encryption warnings](docs/screenshots/trust.png) ·
+| Sign-in · Light | Sign-in · Dark |
+| --- | --- |
+| [![Russy homeserver prompt against a sunlit meadow](docs/screenshots/login-light.png)](docs/screenshots/login-light.png) | [![Russy homeserver prompt under a moonlit sky](docs/screenshots/login.png)](docs/screenshots/login.png) |
+
+[Encryption warnings](docs/screenshots/trust.png) ·
 [Key recovery](docs/screenshots/recovery.png) · [Before and after](docs/development/desktop-review.md)
 
 ## Install
